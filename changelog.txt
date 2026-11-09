@@ -33,6 +33,9 @@ Date:
         - Add buttons to copy, cut and paste a recipe or nested table, to move or duplicate it within a page, to another page, or to another project.
         - Add Ctrl+C, Ctrl+X and Ctrl+V to copy, cut and paste the recipe or nested table under the mouse.
         - Show the wait cursor while cost analysis reruns without a progress window, such as after changing milestones.
+        - Add Global Preferences, a new screen with all the non-project-specific preferences. This can be accessed from both the Welcome Screen and main menu.
+        - Update the Preferences screen to now show *only* project specific settings and rename to Project Preferences.
+        - Update the font selection to now only show .ttf and .otf files.
     Fixes:
         - Support prototype-stage JSON and string exports in mods. YAFC suppresses script-output file writes while continuing to load the mod.
         - Cost analysis: mining recipes in Factorio 2.0 were always penalized as if the resource was extremely rare. Mined resources are now considerably cheaper.
@@ -67,6 +70,8 @@ Date:
         - Look up the root table of nested production tables instead of storing it, so it cannot become outdated.
         - Split ProductionTable.Solve into building a SolverModel (a description of the linear program), solving it, and applying the solution to the model. The solutions are unchanged.
         - Update the production table solver to apply its solution to the model on the foreground thread in every case, not only when it looked for the reason that a sheet has no solution.
+        - LoadYafcLocale no longer uses exceptions to check if the locale exists, simplifying debugging.
+        - Language Selection code is now refactored into a separate class.
 ----------------------------------------------------------------------------------------------------------------------
 Version: 2.21.0
 Date: 25 October 2026

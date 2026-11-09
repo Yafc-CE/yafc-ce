@@ -403,6 +403,15 @@ public partial class MainScreen : WindowMain, IKeyboardFocus, IProgress<(string,
             ShowPseudoScreen(new MilestonesPanel());
         }
 
+        if (gui.BuildContextMenuButton(LSs.GlobalPreferences) && gui.CloseDropdown()) {
+            if (ChildWindow is not GlobalPreferencesScreen) {
+                _ = new GlobalPreferencesScreen(this, false);
+            }
+            else {
+                ChildWindow.Focus();
+            }
+        }
+
         if (gui.BuildContextMenuButton(LSs.Preferences) && gui.CloseDropdown()) {
             PreferencesScreen.ShowPreviousState();
         }
