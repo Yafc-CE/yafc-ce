@@ -627,6 +627,14 @@ match:
             }
         }
 
+        MarkNotMatchedLinks(model, linkList);
+    }
+
+    /// <summary>
+    /// Flags the links of <paramref name="linkList"/> with a non-zero <see cref="IProductionLink.notMatchedFlow"/> as not matched, and adds the
+    /// matching warnings to the recipes that use them and to the recipes of the nested tables that contain them.
+    /// </summary>
+    private static void MarkNotMatchedLinks(SolverModel model, List<IProductionLink> linkList) {
         foreach (var link in linkList) {
             if (link.notMatchedFlow == 0f) {
                 continue;
