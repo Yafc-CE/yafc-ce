@@ -122,33 +122,38 @@ internal static class Language {
                             if (gui.BuildButton(LSs.Confirm)) {
                                 gui.CloseDropdown();
                                 downloading = true;
-                                // Jump through several hoops to download an appropriate Noto Sans font.
-                                // Google Webfonts Helper is the first place I found that would (eventually) let me directly download ttf files
-                                // for the static fonts. It can also provide links to Google, but that would take three requests, instead of two.
-                                // Variable fonts can be acquired from github, but SDL_ttf doesn't support those yet.
-                                // See https://gwfh.mranftl.com/fonts, https://github.com/majodev/google-webfonts-helper, and
-                                // https://github.com/libsdl-org/SDL_ttf/pull/506
-                                HttpClient client = new();
-                                // Get the character subsets supported by this font
-                                string query = "https://gwfh.mranftl.com/api/fonts/" + v.BaseFontName;
-                                dynamic response = JObject.Parse(await client.GetStringAsync(query));
-                                // Request a zip containing ttf files and all character subsets
-                                query += "?variants=300,regular&download=zip&formats=ttf&subsets=";
-                                foreach (string item in response["subsets"]) {
-                                    query += item + ",";
-                                }
-                                ZipArchive archive = new(await client.GetStreamAsync(query));
-                                // Extract the two ttf files into the expected locations
-                                foreach (var entry in archive.Entries) {
-                                    if (entry.Name.Contains("300")) {
-                                        entry.ExtractToFile($"Data/{v.BaseFontName}-Light.ttf");
+                                try { //If downloading fails for any reason, downloading needs to be set to false anyways.
+                                    // Jump through several hoops to download an appropriate Noto Sans font.
+                                    // Google Webfonts Helper is the first place I found that would (eventually) let me directly download ttf files
+                                    // for the static fonts. It can also provide links to Google, but that would take three requests, instead of two.
+                                    // Variable fonts can be acquired from github, but SDL_ttf doesn't support those yet.
+                                    // See https://gwfh.mranftl.com/fonts, https://github.com/majodev/google-webfonts-helper, and
+                                    // https://github.com/libsdl-org/SDL_ttf/pull/506
+                                    HttpClient client = new();
+                                    // Get the character subsets supported by this font
+                                    string query = "https://gwfh.mranftl.com/api/fonts/" + v.BaseFontName;
+                                    dynamic response = JObject.Parse(await client.GetStringAsync(query));
+                                    // Request a zip containing ttf files and all character subsets
+                                    query += "?variants=300,regular&download=zip&formats=ttf&subsets=";
+                                    foreach (string item in response["subsets"]) {
+                                        query += item + ",";
                                     }
-                                    else {
-                                        entry.ExtractToFile($"Data/{v.BaseFontName}-Regular.ttf");
+                                    ZipArchive archive = new(await client.GetStreamAsync(query));
+                                    // Extract the two ttf files into the expected locations
+                                    foreach (var entry in archive.Entries) {
+                                        if (entry.Name.Contains("300")) {
+                                            entry.ExtractToFile($"Data/{v.BaseFontName}-Light.ttf");
+                                        }
+                                        else {
+                                            entry.ExtractToFile($"Data/{v.BaseFontName}-Regular.ttf");
+                                        }
                                     }
+                                    Preferences.Instance.language = k;
+                                    Preferences.Instance.Save();
                                 }
-                                Preferences.Instance.language = k;
-                                Preferences.Instance.Save();
+                                finally {
+                                    downloading = false;
+                                }
                             }
                         });
                     }
