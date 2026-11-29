@@ -57,6 +57,7 @@ Date:
         - Enable diagnostic "CA1061 Do not hide base class methods" as error
         - Enable diagnostic "IDE0052 Remove unread private members" as warning
         - Check IDE0052 in the CI format step, so unread private members fail the build check.
+        - Enable diagnostic "IDE0005 Remove unnecessary using directives" as warning, check it in the CI format step and remove the unused usings.
         - Ignore .vscode/launch.json, as launch configurations contain personal paths and settings.
         - Document the distinction between project settings and preferences.
         - Detect deserialization for every loaded object, so loading a recipe row on its own no longer changes its fixed building count.

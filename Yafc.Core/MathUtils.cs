@@ -1,6 +1,4 @@
-﻿using System;
-
-namespace Yafc.Core;
+﻿namespace Yafc.Core;
 
 public static class MathUtils {
     public static float Clamp(float value, float min, float max) {

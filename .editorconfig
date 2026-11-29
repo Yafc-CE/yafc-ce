@@ -154,6 +154,9 @@ csharp_preserve_single_line_blocks = true
 ###############################
 # YAFC-CE Code Style          #
 ###############################
+# Increase severity of "IDE0005: Remove unnecessary using directives", so unused usings do not pile up.
+dotnet_diagnostic.IDE0005.severity = warning
+
 # Suppress "IDE0047: Remove unnecessary parentheses." because parentheses improve readability.
 dotnet_diagnostic.IDE0047.severity = none
 

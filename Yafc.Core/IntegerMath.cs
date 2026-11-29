@@ -1,6 +1,4 @@
-﻿using System;
-
-namespace Yafc.Core;
+﻿namespace Yafc.Core;
 
 public static class IntegerMath {
     public static int CeilingDivide(int dividend, int divisor) {
