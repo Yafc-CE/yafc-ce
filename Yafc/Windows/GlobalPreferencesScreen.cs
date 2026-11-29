@@ -8,7 +8,6 @@ namespace Yafc;
 
 public class GlobalPreferencesScreen : WindowUtility, IKeyboardFocus {
     internal static bool hasLanguageOrFontChanged = false;
-    internal readonly ScrollArea languageScroll = new ScrollArea(20f, Language.LanguageSelection, collapsible: true);
     private readonly bool isOpenedFromWelcomeScreen;
 
     internal GlobalPreferencesScreen(Window parent, bool isOpenedFromWelcomeScreen) : base(ImGuiUtils.DefaultScreenPadding) {
@@ -83,19 +82,17 @@ public class GlobalPreferencesScreen : WindowUtility, IKeyboardFocus {
                 RenderingUtils.SetColorScheme(newValue);
             }
 
+            gui.AllocateSpacing(1.5f);
+            gui.spacing = .5f;
+            TextBlockDisplayStyle style = TextBlockDisplayStyle.WrappedText with { Color = hasLanguageOrFontChanged ? SchemeColor.Error : SchemeColor.None };
+            gui.BuildText(LSs.WelcomeResetFontRestart, style);
             using (gui.EnterRow()) {
                 gui.BuildText(LSs.WelcomeLanguageHeader);
-                string lang = Preferences.Instance.language;
-                if (Language.LanguageMapping.TryGetValue(Preferences.Instance.language, out LanguageInfo? mapped)) {
-                    lang = mapped.NativeName;
-                }
-
-                if (gui.BuildLink(lang)) {
-                    gui.ShowDropDown(languageScroll.Build);
-                }
+                Language.LanguageOption(gui);
             }
 
-            gui.AllocateSpacing(0.5f);
+            gui.AllocateSpacing(1.5f);
+            gui.spacing = .5f;
             if (gui.BuildButton(LSs.WelcomeSelectFont)) {
                 SelectFont();
             }
@@ -106,9 +103,6 @@ public class GlobalPreferencesScreen : WindowUtility, IKeyboardFocus {
             if (gui.BuildLink(LSs.WelcomeResetFont)) {
                 ApplyFont(null);
             }
-            TextBlockDisplayStyle style = TextBlockDisplayStyle.WrappedText with { Color = hasLanguageOrFontChanged ? SchemeColor.Error : SchemeColor.None };
-            gui.BuildText(LSs.WelcomeResetFontRestart, style);
-            gui.AllocateSpacing(0.5f);
         }
     }
 

@@ -32,6 +32,7 @@ internal sealed record LanguageInfo(string LatinName, string NativeName, string 
 /// </summary>
 internal static class Language {
     internal static bool downloading;
+    internal static readonly ScrollArea languageScroll = new ScrollArea(20f, LanguageSelection, collapsible: true);
 
     internal static SortedList<string, LanguageInfo> LanguageMapping { get; } = new()
     {
@@ -84,6 +85,17 @@ internal static class Language {
         {"zh-CN", new("Chinese (Simplified)", "汉语", "noto-sans-sc")},
         {"zh-TW", new("Chinese (Traditional)", "漢語", "noto-sans-tc") { CheckExtraCharacters = "鈾礦" }},
     };
+
+    internal static void LanguageOption(ImGui gui) {
+        string lang = Preferences.Instance.language;
+        if (LanguageMapping.TryGetValue(Preferences.Instance.language, out LanguageInfo? mapped)) {
+            lang = mapped.NativeName;
+        }
+
+        if (gui.BuildLink(lang)) {
+            gui.ShowDropDown(languageScroll.Build);
+        }
+    }
 
     internal static void LanguageSelection(ImGui gui) {
         gui.spacing = 0f;

@@ -32,7 +32,6 @@ public class WelcomeScreen : WindowUtility, IProgress<(string, string)>, IKeyboa
     private bool canCreate;
     private readonly ScrollArea errorScroll;
     private readonly ScrollArea recentProjectScroll;
-    private readonly ScrollArea languageScroll;
     private string? errorMod;
     private const string DefinesUpdateCommand = "/command helpers.write_file(\"Defines2.1.lua\", \"return \" .. serpent.line(defines), false)";
     private DefinesUpdateState definesUpdateState;
@@ -57,7 +56,6 @@ public class WelcomeScreen : WindowUtility, IProgress<(string, string)>, IKeyboa
         RenderingUtils.SetColorScheme(Preferences.Instance.darkMode);
 
         recentProjectScroll = new ScrollArea(20f, BuildRecentProjectList, collapsible: true);
-        languageScroll = new ScrollArea(20f, Language.LanguageSelection, collapsible: true);
         errorScroll = new ScrollArea(20f, BuildRedErrorPanel, collapsible: true);
         Create(LSs.Welcome.L(YafcLib.version.ToString(3)), 45, null);
 
@@ -166,15 +164,8 @@ public class WelcomeScreen : WindowUtility, IProgress<(string, string)>, IKeyboa
                     _ = gui.BuildCheckBox(LSs.WelcomeExpensiveRecipes, expensive, out expensive);
                 }
                 gui.allocator = RectAllocator.RightRow;
-                string lang = Preferences.Instance.language;
-                if (Language.LanguageMapping.TryGetValue(Preferences.Instance.language, out LanguageInfo? mapped)) {
-                    lang = mapped.NativeName;
-                }
-
-                if (gui.BuildLink(lang)) {
-                    gui.ShowDropDown(languageScroll.Build);
-                }
-
+                // These are drawn right to left, so call them in the opposite order to normal.
+                Language.LanguageOption(gui);
                 gui.BuildText(LSs.WelcomeLanguageHeader);
             }
 
