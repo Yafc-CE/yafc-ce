@@ -242,12 +242,14 @@ public static partial class DataUtils {
         }
     }
 
+    // Relax solver parameters as returning imprecise solution is better than no solution at all
+    // It is not like we need 8 digits of precision after all, most computations in YAFC are done in singles
+    // see all properties here: https://github.com/google/or-tools/blob/stable/ortools/glop/parameters.proto
+    private const string solverParameters = "solution_feasibility_tolerance:1e-1";
+
     public static Solver CreateSolver() {
         Solver solver = Solver.CreateSolver("GLOP_LINEAR_PROGRAMMING");
-        // Relax solver parameters as returning imprecise solution is better than no solution at all
-        // It is not like we need 8 digits of precision after all, most computations in YAFC are done in singles
-        // see all properties here: https://github.com/google/or-tools/blob/stable/ortools/glop/parameters.proto
-        _ = solver.SetSolverSpecificParametersAsString("solution_feasibility_tolerance:1e-1");
+        _ = solver.SetSolverSpecificParametersAsString(solverParameters);
         return solver;
     }
 
@@ -258,7 +260,8 @@ public static partial class DataUtils {
             logger.Information("Solution completed in {ElapsedTime}ms with result {result}", time.ElapsedMilliseconds, result);
 
             if (result == Solver.ResultStatus.ABNORMAL) {
-                _ = solver.SetSolverSpecificParametersAsString("random_seed:" + random.Next());
+                // Setting the parameters replaces all earlier ones, so the relaxed parameters must be set again with the seed.
+                _ = solver.SetSolverSpecificParametersAsString(solverParameters + " random_seed:" + random.Next());
                 continue;
             } /*else
                 VerySlowTryFindBadObjective(solver);*/
