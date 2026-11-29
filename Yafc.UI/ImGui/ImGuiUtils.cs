@@ -261,7 +261,7 @@ public static class ImGuiUtils {
     public static bool BuildCheckBox(this ImGui gui, string text, bool value, out bool newValue, SchemeColor color = SchemeColor.None,
         RectAllocator allocator = RectAllocator.LeftRow, string? tooltip = null, bool enabled = true) {
         if (color == SchemeColor.None) {
-            color = enabled ? SchemeColor.None : SchemeColor.Grey;
+            color = enabled ? SchemeColor.None : SchemeColor.BackgroundTextFaint;
         }
 
         using (gui.EnterRow(allocator: allocator)) {
