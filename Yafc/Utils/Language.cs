@@ -104,7 +104,13 @@ internal static class Language {
         foreach (var (k, v) in list) {
             if (!Font.text.CanDraw(v.NativeName + v.CheckExtraCharacters) && !listFontSupported) {
                 bool result;
-                result = gui.BuildLink($"{v.NativeName} ({k})");
+                if (Font.text.CanDraw(v.NativeName)) {
+                    result = gui.BuildLink($"{v.NativeName} ({k})");
+                }
+                else {
+                    // Languages that are not supported by the current Font need to be written with their latin name instead.
+                    result = gui.BuildLink($"{v.LatinName} ({k})");
+                }
 
                 if (result) {
                     if (Font.FilesExist(v.BaseFontName) || Program.hasOverriddenFont) {
