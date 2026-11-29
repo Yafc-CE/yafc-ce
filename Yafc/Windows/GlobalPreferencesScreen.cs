@@ -31,7 +31,7 @@ public class GlobalPreferencesScreen : WindowUtility, IKeyboardFocus {
         }
     }
 
-    private void ApplyFont(string? result) {
+    private static void ApplyFont(string? result) {
         hasLanguageOrFontChanged = true;
         Preferences.Instance.overrideFont = result;
         Preferences.Instance.Save();
