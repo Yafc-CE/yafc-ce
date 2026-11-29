@@ -101,7 +101,7 @@ public class GlobalPreferencesScreen : WindowUtility, IKeyboardFocus {
             }
 
             string currentFontText = "Current Font: ";
-            currentFontText += Preferences.Instance.overrideFont ?? "Default";
+            currentFontText += Path.GetFileName(Preferences.Instance.overrideFont) ?? "Default";
             gui.BuildText(currentFontText, TextBlockDisplayStyle.WrappedText);
             if (gui.BuildLink(LSs.WelcomeResetFont)) {
                 ApplyFont(null);
