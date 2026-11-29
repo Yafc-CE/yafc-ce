@@ -1,9 +1,6 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Diagnostics;
+﻿using System.Collections.Generic;
 using System.IO.Compression;
 using System.Net.Http;
-using System.Reflection;
 using Newtonsoft.Json.Linq;
 using Yafc.I18n;
 using Yafc.UI;
