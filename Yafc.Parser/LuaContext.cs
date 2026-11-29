@@ -10,7 +10,6 @@ using Serilog;
 using Yafc.Core;
 using Yafc.I18n;
 using Yafc.Model;
-using Yafc.UI;
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Yafc.Model.Tests")]
 
 namespace Yafc.Parser;

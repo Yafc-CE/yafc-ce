@@ -7,7 +7,6 @@ using System.Text.RegularExpressions;
 using Yafc.Core;
 using Yafc.I18n;
 using Yafc.Model;
-using Yafc.UI;
 
 namespace Yafc.Parser;
 

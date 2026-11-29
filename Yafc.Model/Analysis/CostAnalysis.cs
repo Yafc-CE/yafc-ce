@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using System.Text;
 using Google.OrTools.LinearSolver;
 using Serilog;
 using Yafc.Core;
