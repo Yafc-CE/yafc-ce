@@ -94,7 +94,7 @@ internal static class Language {
         DoLanguageList(gui, LanguageMapping, true);
         if (!Program.hasOverriddenFont) {
             gui.AllocateSpacing(0.5f);
-            gui.BuildText((gui.window is WelcomeScreen ? LSs.WelcomeAlertNeedADifferentFont : LSs.GlobalPreferencesAlertNeedADifferentFontMainMenu), TextBlockDisplayStyle.WrappedText);
+            gui.BuildText(LSs.WelcomeAlertNeedADifferentFont, TextBlockDisplayStyle.WrappedText);
             gui.AllocateSpacing(0.5f);
         }
         DoLanguageList(gui, LanguageMapping, false);
@@ -151,6 +151,7 @@ internal static class Language {
                                             entry.ExtractToFile($"Data/{v.BaseFontName}-Regular.ttf");
                                         }
                                     }
+                                    GlobalPreferencesScreen.hasLanguageOrFontChanged = true;
                                     Preferences.Instance.language = k;
                                     Preferences.Instance.Save();
                                 }
@@ -163,6 +164,7 @@ internal static class Language {
                 }
             }
             else if (Font.text.CanDraw(v.NativeName + v.CheckExtraCharacters) && listFontSupported && gui.BuildLink(v.NativeName + " (" + k + ")")) {
+                GlobalPreferencesScreen.hasLanguageOrFontChanged = true;
                 Preferences.Instance.language = k;
                 Preferences.Instance.Save();
                 _ = gui.CloseDropdown();

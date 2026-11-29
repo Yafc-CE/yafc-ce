@@ -7,6 +7,7 @@ using Yafc.UI;
 namespace Yafc;
 
 public class GlobalPreferencesScreen : WindowUtility, IKeyboardFocus {
+    internal static bool hasLanguageOrFontChanged = false;
     internal readonly ScrollArea languageScroll = new ScrollArea(20f, Language.LanguageSelection, collapsible: true);
     private readonly bool isOpenedFromWelcomeScreen;
 
@@ -31,6 +32,7 @@ public class GlobalPreferencesScreen : WindowUtility, IKeyboardFocus {
     }
 
     private void ApplyFont(string? result) {
+        hasLanguageOrFontChanged = true;
         Preferences.Instance.overrideFont = result;
         Preferences.Instance.Save();
     }
@@ -60,12 +62,14 @@ public class GlobalPreferencesScreen : WindowUtility, IKeyboardFocus {
                 SelectFont();
             }
 
-            if (Preferences.Instance.overrideFont != null) {
-                gui.BuildText(Preferences.Instance.overrideFont, TextBlockDisplayStyle.WrappedText);
-                if (gui.BuildLink(LSs.WelcomeResetFont)) {
-                    ApplyFont(null);
-                }
+            string currentFontText = "Current Font: ";
+            currentFontText += Preferences.Instance.overrideFont ?? "Default";
+            gui.BuildText(currentFontText, TextBlockDisplayStyle.WrappedText);
+            if (gui.BuildLink(LSs.WelcomeResetFont)) {
+                ApplyFont(null);
             }
+            TextBlockDisplayStyle style = TextBlockDisplayStyle.WrappedText with { Color = hasLanguageOrFontChanged ? SchemeColor.Error : SchemeColor.None};
+            gui.BuildText(LSs.WelcomeResetFontRestart, style);
             gui.AllocateSpacing(0.5f);
 
             gui.spacing = .5f;
@@ -105,6 +109,33 @@ public class GlobalPreferencesScreen : WindowUtility, IKeyboardFocus {
                 Preferences.Instance.Save();
                 RenderingUtils.SetColorScheme(newValue);
             }
+
+            using (gui.EnterRow()) {
+                gui.BuildText(LSs.WelcomeLanguageHeader);
+                string lang = Preferences.Instance.language;
+                if (Language.LanguageMapping.TryGetValue(Preferences.Instance.language, out LanguageInfo? mapped)) {
+                    lang = mapped.NativeName;
+                }
+
+                if (gui.BuildLink(lang)) {
+                    gui.ShowDropDown(languageScroll.Build);
+                }
+            }
+
+            gui.AllocateSpacing(0.5f);
+            if (gui.BuildButton(LSs.WelcomeSelectFont)) {
+                SelectFont();
+            }
+
+            string currentFontText = "Current Font: ";
+            currentFontText += Path.GetFileName(Preferences.Instance.overrideFont) ?? "Default";
+            gui.BuildText(currentFontText, TextBlockDisplayStyle.WrappedText);
+            if (gui.BuildLink(LSs.WelcomeResetFont)) {
+                ApplyFont(null);
+            }
+            TextBlockDisplayStyle style = TextBlockDisplayStyle.WrappedText with { Color = hasLanguageOrFontChanged ? SchemeColor.Error : SchemeColor.None };
+            gui.BuildText(LSs.WelcomeResetFontRestart, style);
+            gui.AllocateSpacing(0.5f);
         }
     }
 
