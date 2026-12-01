@@ -7,6 +7,11 @@ using Yafc.Core;
 namespace Yafc.UI;
 
 internal partial class ImGuiTextInputHelper(ImGui gui) : IKeyboardFocus {
+    /// <summary>
+    /// Gets the <see cref="ImGui"/> that contains the text box.
+    /// </summary>
+    public ImGui owner => gui;
+
     private string prevText = "";
     private Rect prevRect;
     private string text = "";

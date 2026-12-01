@@ -81,6 +81,17 @@ public abstract class DropDownPanel(Padding padding, float width) : AttachedPane
     }
 
     public void FocusChanged(bool focused) {
+        if (!focused && this.focused && source != null) {
+            // A text box applies its edit when it is built after it lost the keyboard focus. Release the focus of a text box in this dropdown
+            // (a click outside the dropdown usually did that already), and build the contents once more before they are hidden;
+            // otherwise the edit would wait until the dropdown opens again.
+            if (InputSystem.Instance.currentKeyboardFocus is ImGuiTextInputHelper helper && FilterPanel(helper.owner)) {
+                InputSystem.Instance.SetKeyboardFocus(null);
+            }
+
+            _ = contents.CalculateState(width);
+        }
+
         this.focused = focused;
         contents.parent?.Rebuild();
     }
