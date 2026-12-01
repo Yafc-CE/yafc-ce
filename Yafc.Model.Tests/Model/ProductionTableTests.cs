@@ -128,8 +128,8 @@ public class ProductionTableTests {
         Assert.NotNull(error);
         Assert.Equal(1, switcher.backgroundSwitches);
         // ProductionTable.Solve is called directly here, so ProjectPage.ExternalSolve's
-        // foreground re-entry is not counted. Today Solve switches back to foreground
-        // only inside the infeasibility diagnostics branch exercised by this test.
+        // foreground re-entry is not counted. Solve switches back to foreground once,
+        // after the solver, whether or not the infeasibility diagnostics ran.
         Assert.Equal(1, switcher.foregroundSwitches);
         Assert.Equal([CountingModelThreadSwitcher.SwitchEvent.Background, CountingModelThreadSwitcher.SwitchEvent.Foreground], switcher.events);
     }

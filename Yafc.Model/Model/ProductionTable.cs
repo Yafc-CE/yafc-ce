@@ -563,9 +563,8 @@ match:
 
         SolverModel.Solution solution = model.Solve();
 
-        if (solution.diagnosticsRan) {
-            await page.owner.modelThreadSwitcher.SwitchToForeground();
-        }
+        // Everything below updates the model, so it runs on the foreground thread, whether or not the solver needed the infeasibility diagnostics.
+        await page.owner.modelThreadSwitcher.SwitchToForeground();
 
         if (!solution.hasSolution) {
             if (solution.status == Solver.ResultStatus.INFEASIBLE) {
@@ -579,8 +578,6 @@ match:
             return LSs.ProductionTableUnexpectedError.L(solution.status);
         }
 
-        // If the solver did not need the diagnostics, the rest of this method (like the previous steps) still runs on the background thread.
-        // The caller switches back to the foreground thread.
         if (solution.diagnosticsRan) {
             ApplyInfeasibilityDiagnostics(model, solution);
         }

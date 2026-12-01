@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Xunit;
@@ -58,11 +59,15 @@ public class ProductionTableSolveTests {
     [InlineData(LinkAlgorithm.AllowOverConsumption, 0f, 10f, 1f)] // 3 ash per second is made: this link does not allow overproduction.
     public async Task Solve_LinkThatDoesNotAllowTheImbalance_ReportsNoSolution(LinkAlgorithm algorithm, float amount, float producerBuildings, float consumerBuildings) {
         (ProductionTable table, ProjectPage page, _, _, _) = CreateAshSheet(algorithm, amount, producerBuildings, consumerBuildings);
+        CountingModelThreadSwitcher switcher = new();
+        page.owner.modelThreadSwitcher = switcher;
 
         string error = await table.Solve(page);
 
         // The ash link is not part of a loop and "recipe" does not make two linked products, so the diagnostics find nothing to relax.
         Assert.Equal(LSs.ProductionTableNoSolutionAndNoDeadlocks.L(), error);
+        // Solve returns on the model thread, also when it returns early.
+        Assert.Equal([CountingModelThreadSwitcher.SwitchEvent.Background, CountingModelThreadSwitcher.SwitchEvent.Foreground], switcher.events);
     }
 
     // "recipe2" makes as much dummy_3 as it uses, so it cannot supply the requested dummy_3. The solver finds that by relaxing the link with
@@ -253,22 +258,59 @@ public class ProductionTableSolveTests {
         Assert.False(consumer.warningFlags.HasFlag(WarningFlags.ExceedsBuiltCount));
     }
 
-    // Solve starts on the model thread, switches to the background thread for the solver, and returns on the background thread. It switches back to
-    // the model thread only when it applies the infeasibility diagnostics, which also change the model.
-    [Theory]
-    [InlineData(10f, 3f, false)] // The sheet has a solution.
-    [InlineData(10f, 1f, true)] // The sheet has no solution, so the diagnostics run.
-    public async Task Solve_SwitchesBackToTheModelThread_OnlyAfterTheDiagnostics(float producerBuildings, float consumerBuildings, bool diagnosticsRun) {
-        (ProductionTable table, ProjectPage page, _, _, _) = CreateAshSheet(LinkAlgorithm.Match, 0f, producerBuildings, consumerBuildings);
-        CountingModelThreadSwitcher switcher = new();
+    // Solve starts on the model thread, switches to the background thread for the solver, and switches back to the model thread before it updates the
+    // model, whether or not the infeasibility diagnostics ran. The state of the model at the second switch shows that nothing was updated by then.
+    [Fact]
+    public async Task Solve_WithSolution_SwitchesBackToTheModelThreadBeforeUpdatingTheModel() {
+        (ProductionTable table, ProjectPage page, RecipeRow producer, _, ProductionLink link) = CreateAshSheet(LinkAlgorithm.AllowOverProduction, 1f, 10f, 1f);
+        double rateWhenSwitching = double.NaN;
+        int flowsWhenSwitching = -1;
+        ProductionLink.Flags flagsWhenSwitching = 0;
+        RecordingModelThreadSwitcher switcher = new(() => {
+            rateWhenSwitching = producer.recipesPerSecond;
+            flowsWhenSwitching = table.flow.Length;
+            flagsWhenSwitching = link.flags;
+        });
+        page.owner.modelThreadSwitcher = switcher;
+
+        string error = await table.Solve(page);
+
+        Assert.Null(error);
+        Assert.Equal([CountingModelThreadSwitcher.SwitchEvent.Background, CountingModelThreadSwitcher.SwitchEvent.Foreground], switcher.events);
+        // When Solve switched back, the model did not have the solution yet...
+        Assert.Equal(0d, rateWhenSwitching);
+        Assert.Equal(0, flowsWhenSwitching);
+        Assert.False(flagsWhenSwitching.HasFlag(ProductionLink.Flags.LinkNotMatched));
+        // ... and Solve applied it afterwards.
+        Assert.True(producer.recipesPerSecond > 0);
+        Assert.NotEmpty(table.flow);
+        Assert.True(link.flags.HasFlag(ProductionLink.Flags.LinkNotMatched));
+    }
+
+    [Fact]
+    public async Task Solve_WithDiagnostics_SwitchesBackToTheModelThreadBeforeUpdatingTheModel() {
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        SetCost("dummy_3", 1f);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        RecipeRow consumer = AddRecipe(table, "recipe2");
+        ProductionLink link = CreateLink(table, "dummy_3", 1f, LinkAlgorithm.Match);
+        float notMatchedFlowWhenSwitching = float.NaN;
+        WarningFlags warningsWhenSwitching = 0;
+        RecordingModelThreadSwitcher switcher = new(() => {
+            notMatchedFlowWhenSwitching = link.notMatchedFlow;
+            warningsWhenSwitching = consumer.warningFlags;
+        });
         page.owner.modelThreadSwitcher = switcher;
 
         _ = await table.Solve(page);
 
-        CountingModelThreadSwitcher.SwitchEvent[] expected = diagnosticsRun
-            ? [CountingModelThreadSwitcher.SwitchEvent.Background, CountingModelThreadSwitcher.SwitchEvent.Foreground]
-            : [CountingModelThreadSwitcher.SwitchEvent.Background];
-        Assert.Equal(expected, switcher.events);
+        Assert.Equal([CountingModelThreadSwitcher.SwitchEvent.Background, CountingModelThreadSwitcher.SwitchEvent.Foreground], switcher.events);
+        // When Solve switched back, the diagnostics were not applied yet...
+        Assert.Equal(0f, notMatchedFlowWhenSwitching);
+        Assert.False(warningsWhenSwitching.HasFlag(WarningFlags.DeadlockCandidate));
+        // ... and Solve applied them afterwards.
+        Assert.Equal(-1f, link.notMatchedFlow, 5);
+        Assert.True(consumer.warningFlags.HasFlag(WarningFlags.DeadlockCandidate));
     }
 
     [Fact]
@@ -306,6 +348,26 @@ public class ProductionTableSolveTests {
         Assert.Equal(2, Assert.Single(table.implicitLinks).capturedRecipes.Count);
         Assert.Equal(2, link.capturedRecipes.Count);
         Assert.Contains(link.capturedRecipes, r => r.RecipeRow == research);
+    }
+
+    /// <summary>
+    /// Records the thread switches, and runs <paramref name="onForeground"/> when the solve switches back to the foreground thread.
+    /// </summary>
+    private sealed class RecordingModelThreadSwitcher(Action onForeground) : IModelThreadSwitcher {
+        public List<CountingModelThreadSwitcher.SwitchEvent> events { get; } = [];
+
+        public ModelThreadSwitch SwitchToBackground() {
+            events.Add(CountingModelThreadSwitcher.SwitchEvent.Background);
+
+            return default;
+        }
+
+        public ModelThreadSwitch SwitchToForeground() {
+            events.Add(CountingModelThreadSwitcher.SwitchEvent.Foreground);
+            onForeground();
+
+            return default;
+        }
     }
 
     /// <summary>
