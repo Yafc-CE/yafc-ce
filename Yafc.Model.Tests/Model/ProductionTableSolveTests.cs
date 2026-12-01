@@ -1,0 +1,437 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Xunit;
+using Yafc.I18n;
+
+namespace Yafc.Model.Tests.Model;
+
+/// <summary>
+/// Tests what <see cref="ProductionTable.Solve"/> reports on small sheets: the solution, the flags of the links, the warnings of the recipe rows,
+/// and the returned error. They describe the behavior of the solver, so they must stay the same when the way Solve builds the linear program changes.
+/// </summary>
+/// <remarks>
+/// The sheets use the recipes of ProductionTableTests.InfeasibleLink.lua: "recipe" makes 5 dummy_3 and 3 ash, and "recipe2" makes 5 dummy_3 from
+/// 5 dummy_3 and 10 ash. Rows with fixed buildings have a fixed rate, so their results do not depend on the costs that the solver minimizes.
+/// </remarks>
+[Collection("LuaDependentTests")]
+public class ProductionTableSolveTests {
+    private const string SheetLua = "Yafc.Model.Tests.Model.ProductionTableTests.InfeasibleLink.lua";
+    private const string ScienceLua = "Yafc.Model.Tests.Model.ProductionTableSolveTests.ScienceDecomposition.lua";
+
+    [Fact]
+    public async Task Solve_MatchLinkWithBalancedFlow_SolvesWithoutMarkingTheLinkNotMatched() {
+        // 10 buildings of "recipe" make as much ash as 3 buildings of "recipe2" use.
+        (ProductionTable table, ProjectPage page, RecipeRow producer, RecipeRow consumer, ProductionLink link) = CreateAshSheet(LinkAlgorithm.Match, 0f, 10f, 3f);
+
+        string error = await table.Solve(page);
+
+        Assert.Null(error);
+        Assert.Equal(producer.fixedBuildings / producer.parameters.recipeTime, producer.recipesPerSecond, 6);
+        Assert.Equal(consumer.fixedBuildings / consumer.parameters.recipeTime, consumer.recipesPerSecond, 6);
+        Assert.Equal(ProductionLink.Flags.HasProductionAndConsumption, link.flags);
+        Assert.Equal(0f, link.notMatchedFlow);
+    }
+
+    // An assembling-machine-e1 makes 0.15 runs of a 5 second recipe per second, so the producer makes 0.45 ash per second per building and
+    // the consumer uses 1.5 ash per second per building.
+    [Theory]
+    [InlineData(LinkAlgorithm.AllowOverProduction, 1f, 10f, 1f)] // 4.5 - 1.5 = 3 ash per second is made, and at least 1 is requested.
+    [InlineData(LinkAlgorithm.AllowOverConsumption, -5f, 1f, 10f)] // 0.45 - 15 = -14.55 ash per second is made, and at most -5 is requested.
+    public async Task Solve_LinkThatAllowsTheImbalance_SolvesAndMarksTheLinkNotMatched(LinkAlgorithm algorithm, float amount, float producerBuildings, float consumerBuildings) {
+        (ProductionTable table, ProjectPage page, RecipeRow producer, RecipeRow consumer, ProductionLink link) = CreateAshSheet(algorithm, amount, producerBuildings, consumerBuildings);
+
+        string error = await table.Solve(page);
+
+        Assert.Null(error);
+        Assert.Equal(producerBuildings / producer.parameters.recipeTime, producer.recipesPerSecond, 6);
+        Assert.Equal(consumerBuildings / consumer.parameters.recipeTime, consumer.recipesPerSecond, 6);
+        Assert.Equal(ProductionLink.Flags.HasProductionAndConsumption | ProductionLink.Flags.LinkNotMatched, link.flags);
+        Assert.Equal(0f, link.notMatchedFlow);
+    }
+
+    [Theory]
+    [InlineData(LinkAlgorithm.Match, 0f, 10f, 1f)] // 3 ash per second is made, and exactly 0 is requested.
+    [InlineData(LinkAlgorithm.AllowOverProduction, 100f, 10f, 1f)] // 3 ash per second is made, and at least 100 is requested.
+    [InlineData(LinkAlgorithm.AllowOverProduction, 0f, 1f, 10f)] // -14.55 ash per second is made: this link does not allow overconsumption.
+    [InlineData(LinkAlgorithm.AllowOverConsumption, -20f, 1f, 10f)] // -14.55 ash per second is made, and at most -20 is requested.
+    [InlineData(LinkAlgorithm.AllowOverConsumption, 0f, 10f, 1f)] // 3 ash per second is made: this link does not allow overproduction.
+    public async Task Solve_LinkThatDoesNotAllowTheImbalance_ReportsNoSolution(LinkAlgorithm algorithm, float amount, float producerBuildings, float consumerBuildings) {
+        (ProductionTable table, ProjectPage page, _, _, _) = CreateAshSheet(algorithm, amount, producerBuildings, consumerBuildings);
+        CountingModelThreadSwitcher switcher = new();
+        page.owner.modelThreadSwitcher = switcher;
+
+        string error = await table.Solve(page);
+
+        // The ash link is not part of a loop and "recipe" does not make two linked products, so the diagnostics find nothing to relax.
+        Assert.Equal(LSs.ProductionTableNoSolutionAndNoDeadlocks.L(), error);
+        // Solve returns on the model thread, also when it returns early.
+        Assert.Equal([CountingModelThreadSwitcher.SwitchEvent.Background, CountingModelThreadSwitcher.SwitchEvent.Foreground], switcher.events);
+    }
+
+    // "recipe2" makes as much dummy_3 as it uses, so it cannot supply the requested dummy_3. The solver finds that by relaxing the link with
+    // a slack variable that is weighted by the cost of the goods, so the missing flow is the requested amount of 1 divided by the cost.
+    [Theory]
+    [InlineData(1f, -1f)]
+    [InlineData(2f, -0.5f)]
+    public async Task Solve_LoopThatCannotSupplyTheRequestedFlow_MarksTheDeadlockCandidate(float cost, float expectedNotMatchedFlow) {
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        SetCost("dummy_3", cost);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        RecipeRow consumer = AddRecipe(table, "recipe2");
+        ProductionLink link = CreateLink(table, "dummy_3", 1f, LinkAlgorithm.Match);
+
+        string error = await table.Solve(page);
+
+        // The slack solve ignored the recipe costs, so Solve reports that before anything else.
+        Assert.Equal(LSs.ProductionTableCostsIgnored.L(), error);
+        Assert.Equal(expectedNotMatchedFlow, link.notMatchedFlow, 5);
+        Assert.Equal(ProductionLink.Flags.HasProductionAndConsumption | ProductionLink.Flags.LinkNotMatched | ProductionLink.Flags.LinkRecursiveNotMatched, link.flags);
+        Assert.True(consumer.warningFlags.HasFlag(WarningFlags.DeadlockCandidate));
+        Assert.False(consumer.warningFlags.HasFlag(WarningFlags.OverproductionRequired));
+    }
+
+    [Fact]
+    public async Task Solve_NestedTableWithoutSolution_WarnsTheRowsThatContainIt() {
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        SetCost("dummy_3", 1f);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        RecipeRow sibling = AddRecipe(table, "recipe");
+        (RecipeRow outerHeader, ProductionTable outerNested) = AddNestedTable(table);
+        (RecipeRow innerHeader, ProductionTable innerNested) = AddNestedTable(outerNested);
+        RecipeRow consumer = AddRecipe(innerNested, "recipe2");
+        ProductionLink link = CreateLink(innerNested, "dummy_3", 1f, LinkAlgorithm.Match);
+
+        string error = await table.Solve(page);
+
+        Assert.Equal(LSs.ProductionTableCostsIgnored.L(), error);
+        Assert.Equal(-1f, link.notMatchedFlow, 5);
+        // The warning reaches the recipe, and every row that contains the table with the link.
+        Assert.True(consumer.warningFlags.HasFlag(WarningFlags.DeadlockCandidate));
+        Assert.True(innerHeader.warningFlags.HasFlag(WarningFlags.DeadlockCandidate));
+        Assert.True(outerHeader.warningFlags.HasFlag(WarningFlags.DeadlockCandidate));
+        // It does not reach the rows next to them.
+        Assert.False(sibling.warningFlags.HasFlag(WarningFlags.DeadlockCandidate));
+    }
+
+    // "recipe2" makes 5 dummy_3 and uses 5 dummy_3, so it adds 0 to the dummy_3 link. The solver must add its production and consumption together:
+    // if it kept only the last one, each run of "recipe2" would count as 5 dummy_3 consumed, and "recipe" would have to make more.
+    [Fact]
+    public async Task Solve_RecipeThatMakesAndUsesTheSameGoods_AddsItsCoefficientsForTheLink() {
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        RecipeRow producer = AddRecipe(table, "recipe");
+        RecipeRow loop = AddRecipe(table, "recipe2", 3f);
+        ProductionLink link = CreateLink(table, "dummy_3", 1f, LinkAlgorithm.Match);
+
+        string error = await table.Solve(page);
+
+        double loopRate = 3f / loop.parameters.recipeTime;
+        Assert.Null(error);
+        Assert.Equal(loopRate, loop.recipesPerSecond, 6);
+        // "recipe" alone has to make the requested 1 dummy_3 per second, whatever "recipe2" does.
+        Assert.Equal(1d / 5, producer.recipesPerSecond, 6);
+        // The link flow is the total production of dummy_3: 5 per run of "recipe" and 5 per run of "recipe2".
+        Assert.Equal(5 * (1d / 5 + loopRate), link.linkFlow, 5);
+        Assert.Equal(ProductionLink.Flags.HasProductionAndConsumption, link.flags);
+        Assert.Equal(2, link.capturedRecipes.Count);
+        Assert.Contains(link.capturedRecipes, r => r.RecipeRow == producer);
+        Assert.Contains(link.capturedRecipes, r => r.RecipeRow == loop);
+    }
+
+    // The ash link is only produced (or only consumed) by the recipes, so it cannot be matched. The solver does not constrain such a link,
+    // even though its amount of 0 would force the recipe to stop. The recipe keeps its fixed rate, and the link is marked as not matched.
+    [Theory]
+    [InlineData("recipe", 10f, ProductionLink.Flags.HasProduction)]
+    [InlineData("recipe2", 3f, ProductionLink.Flags.HasConsumption)]
+    public async Task Solve_LinkThatIsOnlyProducedOrOnlyConsumed_DoesNotConstrainTheRecipe(string recipeName, float buildings, ProductionLink.Flags expectedFlag) {
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        RecipeRow row = AddRecipe(table, recipeName, buildings);
+        ProductionLink link = CreateLink(table, "ash", 0f, LinkAlgorithm.Match);
+
+        string error = await table.Solve(page);
+
+        Assert.Null(error);
+        Assert.Equal(buildings / row.parameters.recipeTime, row.recipesPerSecond, 6);
+        Assert.Equal(expectedFlag | ProductionLink.Flags.LinkNotMatched, link.flags);
+        // The link is still used by the recipe, so it is kept.
+        Assert.Same(link, Assert.Single(table.links));
+    }
+
+    // A link without an amount (which would make it a request to produce or consume something) and without any recipe that uses it does nothing,
+    // so the solver removes it.
+    [Fact]
+    public async Task Solve_LinkWithoutAmountThatNoRecipeUses_IsRemovedFromTheTable() {
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        RecipeRow row = AddRecipe(table, "recipe", 10f);
+        ProductionLink link = CreateLink(table, "coal", 0f, LinkAlgorithm.Match);
+
+        string error = await table.Solve(page);
+
+        Assert.Null(error);
+        Assert.Equal(10f / row.parameters.recipeTime, row.recipesPerSecond, 6);
+        Assert.Empty(table.links);
+        Assert.True(link.flags.HasFlag(ProductionLink.Flags.LinkNotMatched));
+    }
+
+    // An assembling-machine-f1 uses 75 kW, and one "fuel" has 15 MJ, so each building uses 0.005 fuel per second. A link amount of -0.1 means the
+    // sheet takes 0.1 fuel per second from outside, so the recipe must run in 20 buildings.
+    [Fact]
+    public async Task Solve_FuelLink_ScalesTheRecipeToTheFuelUsage() {
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        RecipeRow row = AddRecipe(table, "recipe", crafterName: "assembling-machine-f1");
+        row.fuel = Database.items.all.Single(i => i.name == "fuel").With(Quality.Normal);
+        ProductionLink link = CreateLink(table, "fuel", -0.1f, LinkAlgorithm.Match);
+
+        string error = await table.Solve(page);
+
+        Assert.Null(error);
+        Assert.Equal(20f, row.buildingCount, 3);
+        Assert.Equal(ProductionLink.Flags.HasProductionAndConsumption, link.flags);
+        Assert.Equal(row, Assert.Single(link.capturedRecipes).RecipeRow);
+    }
+
+    // With dummy_3 requested, "recipe" must run at 0.2 runs per second, and it makes 0.6 ash per second. That ash lets "recipe2" run at up to 0.06 runs per
+    // second. The ash link allows overproduction, so the costs of the recipes decide how much ash "recipe2" uses. Recipes normally have a positive cost.
+    // The negative costs only make the solver prefer running "recipe2" for as long as the ash allows it.
+    [Theory]
+    [InlineData(-1f, 1f, 0.06)]
+    [InlineData(1f, -1f, 0d)]
+    public async Task Solve_RecipeCosts_DecideTheRateOfTheRecipeThatIsNotRequired(float consumerCost, float producerCost, double expectedConsumerRate) {
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        RecipeRow producer = AddRecipe(table, "recipe");
+        RecipeRow consumer = AddRecipe(table, "recipe2");
+        SetRecipeCost("recipe", producerCost);
+        SetRecipeCost("recipe2", consumerCost);
+        _ = CreateLink(table, "dummy_3", 1f, LinkAlgorithm.Match);
+        _ = CreateLink(table, "ash", 0f, LinkAlgorithm.AllowOverProduction);
+
+        string error = await table.Solve(page);
+
+        Assert.Null(error);
+        Assert.Equal(0.2, producer.recipesPerSecond, 6);
+        Assert.Equal(expectedConsumerRate, consumer.recipesPerSecond, 6);
+    }
+
+    // "recipe" makes 5 dummy_3 and 3 ash. To make the requested 10 dummy_3 per second it must run at 2 runs per second, which makes 6 ash per second.
+    // The ash link must match, but "recipe2" can use only a little of it, so the solver reports the ash that must be overproduced.
+    [Fact]
+    public async Task Solve_RecipeWithTwoLinkedProductsThatCannotBeUsed_ReportsTheOverproduction() {
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        SetCost("dummy_3", 1f);
+        SetCost("ash", 1f);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        RecipeRow producer = AddRecipe(table, "recipe");
+        RecipeRow consumer = AddRecipe(table, "recipe2", 0.01f);
+        ProductionLink dummy3 = CreateLink(table, "dummy_3", 10f, LinkAlgorithm.Match);
+        ProductionLink ash = CreateLink(table, "ash", 0f, LinkAlgorithm.Match);
+
+        string error = await table.Solve(page);
+
+        Assert.Equal(LSs.ProductionTableCostsIgnored.L(), error);
+        Assert.Equal(2d, producer.recipesPerSecond, 6);
+        Assert.Equal(6f - 10f * (float)consumer.recipesPerSecond, ash.notMatchedFlow, 3);
+        Assert.Equal(ProductionLink.Flags.HasProductionAndConsumption | ProductionLink.Flags.LinkNotMatched | ProductionLink.Flags.LinkRecursiveNotMatched, ash.flags);
+        Assert.Equal(0f, dummy3.notMatchedFlow);
+        Assert.Equal(ProductionLink.Flags.HasProductionAndConsumption, dummy3.flags);
+        // Both recipes use the ash link.
+        Assert.True(producer.warningFlags.HasFlag(WarningFlags.OverproductionRequired));
+        Assert.True(consumer.warningFlags.HasFlag(WarningFlags.OverproductionRequired));
+        Assert.False(producer.warningFlags.HasFlag(WarningFlags.DeadlockCandidate));
+    }
+
+    [Fact]
+    public async Task Solve_RowThatNeedsMoreThanTheBuiltBuildings_ReportsRequiresMoreBuildings() {
+        (ProductionTable table, ProjectPage page, RecipeRow producer, RecipeRow consumer, _) = CreateAshSheet(LinkAlgorithm.Match, 0f, 10f, 3f);
+        producer.builtBuildings = 5;
+        consumer.builtBuildings = 3;
+
+        string error = await table.Solve(page);
+
+        Assert.Equal(LSs.ProductionTableRequiresMoreBuildings.L(), error);
+        Assert.True(producer.warningFlags.HasFlag(WarningFlags.ExceedsBuiltCount));
+        Assert.False(consumer.warningFlags.HasFlag(WarningFlags.ExceedsBuiltCount));
+    }
+
+    // Solve starts on the model thread, switches to the background thread for the solver, and switches back to the model thread before it updates the
+    // model, whether or not the infeasibility diagnostics ran. The state of the model at the second switch shows that nothing was updated by then.
+    [Fact]
+    public async Task Solve_WithSolution_SwitchesBackToTheModelThreadBeforeUpdatingTheModel() {
+        (ProductionTable table, ProjectPage page, RecipeRow producer, _, ProductionLink link) = CreateAshSheet(LinkAlgorithm.AllowOverProduction, 1f, 10f, 1f);
+        double rateWhenSwitching = double.NaN;
+        int flowsWhenSwitching = -1;
+        ProductionLink.Flags flagsWhenSwitching = 0;
+        RecordingModelThreadSwitcher switcher = new(() => {
+            rateWhenSwitching = producer.recipesPerSecond;
+            flowsWhenSwitching = table.flow.Length;
+            flagsWhenSwitching = link.flags;
+        });
+        page.owner.modelThreadSwitcher = switcher;
+
+        string error = await table.Solve(page);
+
+        Assert.Null(error);
+        Assert.Equal([CountingModelThreadSwitcher.SwitchEvent.Background, CountingModelThreadSwitcher.SwitchEvent.Foreground], switcher.events);
+        // When Solve switched back, the model did not have the solution yet...
+        Assert.Equal(0d, rateWhenSwitching);
+        Assert.Equal(0, flowsWhenSwitching);
+        Assert.False(flagsWhenSwitching.HasFlag(ProductionLink.Flags.LinkNotMatched));
+        // ... and Solve applied it afterwards.
+        Assert.True(producer.recipesPerSecond > 0);
+        Assert.NotEmpty(table.flow);
+        Assert.True(link.flags.HasFlag(ProductionLink.Flags.LinkNotMatched));
+    }
+
+    [Fact]
+    public async Task Solve_WithDiagnostics_SwitchesBackToTheModelThreadBeforeUpdatingTheModel() {
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        SetCost("dummy_3", 1f);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        RecipeRow consumer = AddRecipe(table, "recipe2");
+        ProductionLink link = CreateLink(table, "dummy_3", 1f, LinkAlgorithm.Match);
+        float notMatchedFlowWhenSwitching = float.NaN;
+        WarningFlags warningsWhenSwitching = 0;
+        RecordingModelThreadSwitcher switcher = new(() => {
+            notMatchedFlowWhenSwitching = link.notMatchedFlow;
+            warningsWhenSwitching = consumer.warningFlags;
+        });
+        page.owner.modelThreadSwitcher = switcher;
+
+        _ = await table.Solve(page);
+
+        Assert.Equal([CountingModelThreadSwitcher.SwitchEvent.Background, CountingModelThreadSwitcher.SwitchEvent.Foreground], switcher.events);
+        // When Solve switched back, the diagnostics were not applied yet...
+        Assert.Equal(0f, notMatchedFlowWhenSwitching);
+        Assert.False(warningsWhenSwitching.HasFlag(WarningFlags.DeadlockCandidate));
+        // ... and Solve applied them afterwards.
+        Assert.Equal(-1f, link.notMatchedFlow, 5);
+        Assert.True(consumer.warningFlags.HasFlag(WarningFlags.DeadlockCandidate));
+    }
+
+    [Fact]
+    public async Task Solve_TableWithoutRecipes_SolvesWithoutError() {
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+
+        string error = await table.Solve(page);
+
+        Assert.Null(error);
+        Assert.Empty(table.flow);
+    }
+
+    // A quality science pack is not linked, so the solver converts it with a ScienceDecomposition recipe and an implicit link: one uncommon pack is
+    // worth two normal packs, and the (linked) research uses normal packs.
+    [Fact]
+    public async Task Solve_QualitySciencePack_IsConvertedToNormalPacksByTheDecomposition() {
+        Project project = LuaDependentTestHelper.GetProjectForLua(ScienceLua);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        table.AddRecipe(Database.recipes.all.Single(r => r.name == "make-pack").With(Database.qualities.all.Single(q => q.name == "uncommon")),
+            DataUtils.DeterministicComparer);
+        RecipeRow packMaker = table.recipes[^1];
+        table.AddRecipe(Database.technologies.all.Single().With(Quality.Normal), DataUtils.DeterministicComparer);
+        RecipeRow research = table.recipes[^1];
+        research.fixedBuildings = 3f;
+        ProductionLink link = CreateLink(table, "pack", 0f, LinkAlgorithm.Match);
+
+        string error = await table.Solve(page);
+
+        Assert.Null(error);
+        Assert.Equal(3f / research.parameters.recipeTime, research.recipesPerSecond, 6);
+        Assert.Equal(research.recipesPerSecond / 2, packMaker.recipesPerSecond, 6);
+        Assert.Equal(ProductionLink.Flags.HasProductionAndConsumption, link.flags);
+        // The implicit link joins the pack maker and the decomposition. The (genuine) link joins the decomposition and the research.
+        Assert.Equal(2, Assert.Single(table.implicitLinks).capturedRecipes.Count);
+        Assert.Equal(2, link.capturedRecipes.Count);
+        Assert.Contains(link.capturedRecipes, r => r.RecipeRow == research);
+    }
+
+    /// <summary>
+    /// Records the thread switches, and runs <paramref name="onForeground"/> when the solve switches back to the foreground thread.
+    /// </summary>
+    private sealed class RecordingModelThreadSwitcher(Action onForeground) : IModelThreadSwitcher {
+        public List<CountingModelThreadSwitcher.SwitchEvent> events { get; } = [];
+
+        public ModelThreadSwitch SwitchToBackground() {
+            events.Add(CountingModelThreadSwitcher.SwitchEvent.Background);
+
+            return default;
+        }
+
+        public ModelThreadSwitch SwitchToForeground() {
+            events.Add(CountingModelThreadSwitcher.SwitchEvent.Foreground);
+            onForeground();
+
+            return default;
+        }
+    }
+
+    /// <summary>
+    /// Creates a sheet where "recipe" and "recipe2" are fixed to the specified number of buildings, and ash is the only linked goods. Ash is the
+    /// product of "recipe" and the ingredient of "recipe2".
+    /// </summary>
+    private static (ProductionTable table, ProjectPage page, RecipeRow producer, RecipeRow consumer, ProductionLink link) CreateAshSheet(
+        LinkAlgorithm algorithm, float amount, float producerBuildings, float consumerBuildings) {
+
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        RecipeRow producer = AddRecipe(table, "recipe", producerBuildings);
+        RecipeRow consumer = AddRecipe(table, "recipe2", consumerBuildings);
+        ProductionLink link = CreateLink(table, "ash", amount, algorithm);
+
+        return (table, page, producer, consumer, link);
+    }
+
+    private static (ProductionTable table, ProjectPage page) CreatePage(Project project) {
+        ProjectPage page = new(project, typeof(ProductionTable));
+        project.pages.Add(page);
+
+        return ((ProductionTable)page.content, page);
+    }
+
+    /// <summary>
+    /// Adds a recipe to the table. Unless the test selects another crafter, every row uses the same electric crafter, so the rate of a fixed
+    /// number of buildings does not depend on the crafter that would be selected automatically.
+    /// </summary>
+    /// <param name="fixedBuildings">The number of buildings to fix, or 0 to let the solver choose the rate.</param>
+    private static RecipeRow AddRecipe(ProductionTable table, string recipeName, float fixedBuildings = 0f, string crafterName = "assembling-machine-e1") {
+        table.AddRecipe(Database.recipes.all.Single(r => r.name == recipeName).With(Quality.Normal), DataUtils.DeterministicComparer);
+        RecipeRow row = table.recipes[^1];
+        row.entity = Database.allCrafters.Single(c => c.name == crafterName).With(Quality.Normal);
+        row.fixedBuildings = fixedBuildings; // This must be after the entity, because changing the entity clears the fixed buildings.
+
+        return row;
+    }
+
+    private static (RecipeRow header, ProductionTable nested) AddNestedTable(ProductionTable table) {
+        RecipeRow header = new(table);
+        header.subgroup = new ProductionTable(header);
+        table.recipes.Add(header);
+
+        return (header, header.subgroup);
+    }
+
+    private static ProductionLink CreateLink(ProductionTable table, string goodsName, float amount, LinkAlgorithm algorithm) {
+        IObjectWithQuality<Goods> goods = Database.items.all.Single(g => g.name == goodsName).With(Quality.Normal);
+        Assert.True(table.CreateLink(goods));
+        ProductionLink link = table.links.Single(l => l.goods == goods);
+        link.amount = amount;
+        link.algorithm = algorithm;
+
+        return link;
+    }
+
+    /// <summary>
+    /// The solver weights its slack variables by the cost of the goods, so the goods of the loops need a cost for the diagnostics to find them.
+    /// </summary>
+    private static void SetCost(string goodsName, float cost) => CostAnalysis.Instance.cost[Database.items.all.Single(g => g.name == goodsName)] = cost;
+
+    /// <summary>
+    /// The solver minimizes the sum of the costs of the recipes, weighted by their rates.
+    /// </summary>
+    private static void SetRecipeCost(string recipeName, float cost) => CostAnalysis.Instance.recipeCost[(Recipe)Database.recipes.all.Single(r => r.name == recipeName)] = cost;
+}

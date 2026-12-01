@@ -65,6 +65,8 @@ Date:
         - Document the distinction between project settings and preferences.
         - Detect deserialization for every loaded object, so loading a recipe row on its own no longer changes its fixed building count.
         - Look up the root table of nested production tables instead of storing it, so it cannot become outdated.
+        - Split ProductionTable.Solve into building a SolverModel (a description of the linear program), solving it, and applying the solution to the model. The solutions are unchanged.
+        - Update the production table solver to apply its solution to the model on the foreground thread in every case, not only when it looked for the reason that a sheet has no solution.
 ----------------------------------------------------------------------------------------------------------------------
 Version: 2.21.0
 Date: 25 October 2026
