@@ -6,7 +6,7 @@ namespace Yafc.Model.Tests;
 
 // The expected values come from logging the data stage environment of Factorio 2.1.
 public class SandboxTests {
-    private static object? Run(LuaContext context, string code) {
+    private static object Run(LuaContext context, string code) {
         context.Exec(Encoding.UTF8.GetBytes("result = " + code), "*", "test");
 
         return context.GetGlobal("result");
