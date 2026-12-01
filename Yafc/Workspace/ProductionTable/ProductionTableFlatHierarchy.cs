@@ -52,6 +52,21 @@ public class FlatHierarchy<TRow, TGroup>(DataGrid<TRow> grid, Action<ImGui, TGro
     public TRow? FindRowAt(float y) => rebuildRequired || y >= contentBottom ? null : rowPositions.FindLast(position => position.top <= y).row;
 
     /// <summary>
+    /// Find where <paramref name="row"/> is drawn, in the same way as <see cref="FindRowAt"/>: the row ends where the next row starts.
+    /// </summary>
+    /// <returns>The top and the bottom of the row, or <see langword="null"/> if the row is not drawn, or the rows changed since they were
+    /// drawn.</returns>
+    public (float top, float bottom)? FindRowPosition(TRow row) {
+        int index = rowPositions.FindIndex(position => position.row == row);
+
+        if (rebuildRequired || index < 0) {
+            return null;
+        }
+
+        return (rowPositions[index].top, index + 1 < rowPositions.Count ? rowPositions[index + 1].top : contentBottom);
+    }
+
+    /// <summary>
     /// Briefly light up a row, and the rows in its expanded group, to show the user that something happened to it. The caller must rebuild the gui.
     /// </summary>
     public void Flash(TRow row) {

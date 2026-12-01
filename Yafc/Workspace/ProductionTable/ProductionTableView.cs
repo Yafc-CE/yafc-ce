@@ -1356,6 +1356,52 @@ goodsHaveNoProduction:;
         base.Rebuild(visualOnly);
     }
 
+    /// <summary>
+    /// The row that keeps its place on the screen when the heights above it change (scroll anchoring), for example when a nested table above it
+    /// is expanded or collapsed, or when a click changes the heights of the rows and the banner above. <see cref="PositionContent"/> chooses
+    /// the row and stores its top in the content and the header's height; <see cref="AdjustScroll"/> keeps the row in place in the next build.
+    /// </summary>
+    private (RecipeRow row, float top, float headerHeight)? scrollAnchor;
+
+    /// <summary>
+    /// The row that the player clicked last (with any mouse button), or <see langword="null"/> after a click outside the rows. A click usually
+    /// changes the sheet, so this row keeps its place, also when the change comes from a menu opened from the row.
+    /// </summary>
+    private RecipeRow? clickedRow;
+
+    /// <summary>
+    /// Moves the view by as much as the <see cref="scrollAnchor"/> row moved, so a scroll by the player since the previous build is kept. At
+    /// the top of the sheet the view stays at the top.
+    /// </summary>
+    protected override Vector2 AdjustScroll(Vector2 scroll) {
+        if (scroll.Y > 0 && scrollAnchor is (RecipeRow row, float top, float oldHeaderHeight) && flatHierarchyBuilder.FindRowPosition(row) is (float newTop, _)) {
+            scroll.Y += newTop - top + headerHeight - oldHeaderHeight;
+        }
+
+        return scroll;
+    }
+
+    /// <summary>
+    /// Chooses the <see cref="scrollAnchor"/> row: the <see cref="clickedRow"/> while it is in view, otherwise the row at the top of the view.
+    /// While a row is dragged, nothing is anchored, because the dragged row moves under the mouse.
+    /// </summary>
+    protected override void PositionContent(ImGui gui, Rect viewport) {
+        scrollAnchor = null;
+
+        if (!bodyContent.isDragging) {
+            float bodyHeight = visibleSize.Y - headerHeight;
+
+            if (clickedRow != null && flatHierarchyBuilder.FindRowPosition(clickedRow) is (float top, float bottom) && bottom > scrollY && top < scrollY + bodyHeight) {
+                scrollAnchor = (clickedRow, top, headerHeight);
+            }
+            else if (flatHierarchyBuilder.FindRowAt(scrollY) is RecipeRow row && flatHierarchyBuilder.FindRowPosition(row) is (float rowTop, _)) {
+                scrollAnchor = (row, rowTop, headerHeight);
+            }
+        }
+
+        base.PositionContent(gui, viewport);
+    }
+
     private void RemoveRecipe(RecipeRow recipe) {
         _focusManager.CancelFocus(recipe);
         _ = recipe.owner.RecordUndo().recipes.Remove(recipe);
@@ -1740,6 +1786,10 @@ goodsHaveNoProduction:;
     protected override void BuildContent(ImGui gui) {
         if (model == null) {
             return;
+        }
+
+        if (gui.action == ImGuiAction.MouseDown && gui.mousePresent) {
+            clickedRow = flatHierarchyBuilder.FindRowAt(gui.mousePosition.Y);
         }
 
         BuildSummary(gui, model);
