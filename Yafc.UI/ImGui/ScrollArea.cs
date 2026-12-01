@@ -34,6 +34,13 @@ public abstract class Scrollable(bool vertical, bool horizontal, bool collapsibl
 
     protected abstract void PositionContent(ImGui gui, Rect viewport);
 
+    /// <summary>
+    /// Called in each build after the content was measured and before the scroll position is limited to the new size of the content, so a
+    /// subclass can move the view, for example to keep a part of the content in place when the content above it changed.
+    /// </summary>
+    /// <returns>The scroll position to use instead of <paramref name="scroll"/>.</returns>
+    protected virtual Vector2 AdjustScroll(Vector2 scroll) => scroll;
+
     /// <param name="availableHeight">Available height in parent context for the Scrollable</param>
     public void Build(ImGui gui, float availableHeight, bool useBottomPadding = false) {
         this.gui = gui;
@@ -64,7 +71,7 @@ public abstract class Scrollable(bool vertical, bool horizontal, bool collapsibl
             contentRect.Width = width;
 
             maxScroll = Vector2.Max(requiredContentSize - new Vector2(contentRect.Width, availableHeight), Vector2.Zero);
-            scroll = Vector2.Clamp(scroll, Vector2.Zero, maxScroll);
+            scroll = Vector2.Clamp(AdjustScroll(scroll), Vector2.Zero, maxScroll);
 
             contentRect.Height = realHeight;
 
