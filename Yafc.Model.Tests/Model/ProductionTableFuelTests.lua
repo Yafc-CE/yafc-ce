@@ -15,6 +15,17 @@ data = {
         fuel_value = "4MJ",
         burnt_result = "ash"
       },
+      canister = {
+        type = "item",
+        name = "canister",
+        fuel_category = "chemical",
+        fuel_value = "10MJ",
+        burnt_result = "empty-canister"
+      },
+      ["empty-canister"] = {
+        type = "item",
+        name = "empty-canister",
+      },
       fuel = {
         type = "item",
         name = "fuel",
@@ -33,8 +44,22 @@ data = {
         type = "item",
         name = "plate",
       },
+      gear = {
+        type = "item",
+        name = "gear",
+      },
     },
     fluid = {
+      gas = {
+        type = "fluid",
+        name = "gas",
+        fuel_value = "1kJ",
+      },
+      oil = {
+        type = "fluid",
+        name = "oil",
+        fuel_value = "1kJ",
+      },
       steam = {
         type = "fluid",
         name = "steam",
@@ -63,6 +88,18 @@ data = {
         energy_source = {
           type = "burner",
           fuel_categories = { "chemical" },
+        },
+        energy_usage = "75kW",
+        crafting_categories = { "crafting" },
+      },
+      ["assembling-machine-g1"] = {
+        type = "assembling-machine",
+        name = "assembling-machine-g1",
+        crafting_speed = 0.5,
+        energy_source = {
+          type = "fluid",
+          burns_fluid = true,
+          fluid_box = { volume = 100 },
         },
         energy_usage = "75kW",
         crafting_categories = { "crafting" },
@@ -131,6 +168,17 @@ data = {
         energy_required = 100,
         results = {
           { type = "item", name = "coal", amount = 1 },
+        },
+      },
+      ["make-gear"] = {
+        type = "recipe",
+        name = "make-gear",
+        ingredients = {
+          { type = "item", name = "ore", amount = 1 },
+        },
+        energy_required = 1,
+        results = {
+          { type = "item", name = "gear", amount = 1 },
         },
       },
       ["heat-steam"] = {

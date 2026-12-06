@@ -329,7 +329,9 @@ public sealed partial class ProductionTable : ProjectPageContents, IComparer<Pro
             }
             else if (recipe.recipe != null) {
                 // The header recipe for this table, and all recipes that are not part of a nested table.
-                allRecipes.Add(new GenuineRecipe(recipe, extraLinks));
+                GenuineRecipe column = new(recipe, extraLinks);
+                allRecipes.Add(column);
+                recipe.AddFuelConversions(column, allRecipes, allLinks);
 
                 if (recipe.recipe.Is<Technology>()) {
                     foreach (Ingredient scienceIngredient in recipe.recipe.target.ingredients) {
@@ -381,6 +383,7 @@ public sealed partial class ProductionTable : ProjectPageContents, IComparer<Pro
 
     private static void ClearDisabledRecipeContents(RecipeRow recipe) {
         recipe.recipesPerSecond = 0;
+        recipe.ClearFuelConversions();
         recipe.parameters = RecipeParameters.Empty;
         recipe.hierarchyEnabled = false;
         var subgroup = recipe.subgroup;
@@ -408,7 +411,7 @@ public sealed partial class ProductionTable : ProjectPageContents, IComparer<Pro
                 goto match;
             }
 
-            if (recipe.recipe.Match(query) || recipe.fuel.Match(query) || (recipe.entity?.target).Match(query)) {
+            if (recipe.recipe.Match(query) || recipe.fuels.Any(f => f.Match(query)) || (recipe.entity?.target).Match(query)) {
                 goto match;
             }
 
@@ -557,11 +560,14 @@ match:
             }
         }
 
-        if (recipe.fuel != null && !float.IsNaN(recipe.parameters.fuelUsagePerSecondPerBuilding)) {
-            _ = summer.TryGetValue(recipe.fuel, out var prev);
-            double fuelUsage = recipe.fuelUsagePerSecond;
-            prev.cons += fuelUsage;
-            summer[recipe.fuel] = prev;
+        if (!float.IsNaN(recipe.parameters.fuelUsagePerSecondPerBuilding)) {
+            foreach ((IObjectWithQuality<Goods>? fuel, float fuelUsage, _, _) in recipe.FuelsInformation) {
+                if (fuel != null) {
+                    _ = summer.TryGetValue(fuel, out (double prod, double cons) prev);
+                    prev.cons += fuelUsage;
+                    summer[fuel] = prev;
+                }
+            }
         }
     }
 
@@ -690,7 +696,6 @@ match:
         for (int i = 0; i < allRecipes.Count; i++) {
             var recipe = allRecipes[i];
             model.columnNames[i] = recipe.SolverName;
-            model.columnCosts[i] = recipe.BaseCost;
 
             if (recipe.fixedBuildings > 0f && !rangeAnalysisEnabled) {
                 model.fixedRecipesPerSecond[i] = (double)recipe.fixedBuildings / recipe.parameters.recipeTime;
@@ -750,6 +755,16 @@ match:
                     AddLinkCoefficient(model, link, i, recipe, -fuelAmount);
                 }
             }
+
+            if (recipe.fuelEnergy is (IProductionLink energyLink, float energyAmount)) {
+                energyLink.flags |= energyAmount > 0 ? ProductionLink.Flags.HasProduction : ProductionLink.Flags.HasConsumption;
+                AddLinkCoefficient(model, energyLink, i, recipe, energyAmount);
+            }
+        }
+
+        // The costs of the fuel conversions depend on the links of the fuels, which the loop above finds.
+        for (int i = 0; i < allRecipes.Count; i++) {
+            model.columnCosts[i] = allRecipes[i].BaseCost;
         }
 
         foreach (var link in allLinks) {
@@ -784,8 +799,11 @@ match:
             ISolverRow recipe = model.recipes[i];
             Dictionary<IObjectWithQuality<Goods>, float> netConsumption = [];
 
-            foreach (SolverIngredient ingredient in recipe.IngredientsForSolver) {
-                netConsumption[ingredient.Goods] = netConsumption.GetValueOrDefault(ingredient.Goods) + ingredient.Amount;
+            // The only ingredient of a FuelConversion is a fuel of its row.
+            if (recipe is not FuelConversion || paysForFuel(recipe)) {
+                foreach (SolverIngredient ingredient in recipe.IngredientsForSolver) {
+                    netConsumption[ingredient.Goods] = netConsumption.GetValueOrDefault(ingredient.Goods) + ingredient.Amount;
+                }
             }
 
             foreach (SolverProduct product in recipe.ProductsForSolver) {
@@ -991,7 +1009,7 @@ match:
     /// <returns><see langword="true"/> if the link should be preserved, or <see langword="false"/> if it is ok to delete the link.</returns>
     private bool HasDisabledRecipeReferencing(IObjectWithQuality<Goods> goods)
         => GetAllRecipes().Any(row => !row.hierarchyEnabled
-        && (row.fuel == goods
+        && (row.fuels.Contains(goods)
         || (row.recipe?.target.ingredients.Any(i => i.goods == goods.target) ?? false)
         || (row.recipe?.target.products.Any(p => p.goods == goods.target) ?? false)));
 
@@ -1034,6 +1052,10 @@ match:
 
         if (recipe.links.fuel != null) {
             sources.Add(recipe.links.fuel);
+        }
+
+        if (recipe.fuelEnergy is (IProductionLink energyLink, float energyAmount)) {
+            (energyAmount > 0 ? targets : sources).Add(energyLink);
         }
     }
 
