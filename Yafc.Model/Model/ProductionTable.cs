@@ -144,7 +144,9 @@ public sealed partial class ProductionTable : ProjectPageContents, IComparer<Pro
             }
             else if (recipe.recipe != null) {
                 // The header recipe for this table, and all recipes that are not part of a nested table.
-                allRecipes.Add(new GenuineRecipe(recipe, extraLinks));
+                GenuineRecipe column = new(recipe, extraLinks);
+                allRecipes.Add(column);
+                AddFuelConversions(recipe, column, allRecipes, allLinks);
 
                 if (recipe.recipe.Is<Technology>()) {
                     foreach (Ingredient scienceIngredient in recipe.recipe.target.ingredients) {
@@ -194,8 +196,45 @@ public sealed partial class ProductionTable : ProjectPageContents, IComparer<Pro
         return (linkedConsumption, unlinkedProduction);
     }
 
+    /// <summary>
+    /// For a row that can burn several fuels, adds the link of its energy and a <see cref="FuelConversion"/> for each fuel that gives energy to its
+    /// building. The row takes its energy, in units of its first fuel, from that link.
+    /// </summary>
+    private static void AddFuelConversions(RecipeRow recipe, ISolverRow column, List<ISolverRow> allRecipes, List<IProductionLink> allLinks) {
+        recipe.fuelConversions.Clear();
+        recipe.fuelEnergyLink = null;
+
+        if (!recipe.hasSeveralFuels || recipe.entity?.target.energy is not EntityEnergy energy) {
+            return;
+        }
+
+        WarningFlags ignored = 0; // The parameters of the row report the warnings about its first fuel.
+        float firstEnergy = RecipeParameters.EnergyPerUnitOfFuel(energy, recipe.fuel!.target, ref ignored); // null-forgiving: the row has fuels.
+
+        if (firstEnergy <= 0) {
+            return;
+        }
+
+        FuelEnergyLink link = new(recipe);
+
+        foreach (var fuel in recipe.fuels) {
+            float fuelEnergy = RecipeParameters.EnergyPerUnitOfFuel(energy, fuel.target, ref ignored);
+
+            if (fuelEnergy > 0) {
+                FuelConversion conversion = new(recipe, column, fuel, link, fuelEnergy / firstEnergy, fuelEnergy);
+                recipe.fuelConversions.Add(conversion);
+                allRecipes.Add(conversion);
+            }
+        }
+
+        recipe.fuelEnergyLink = link;
+        allLinks.Add(link);
+    }
+
     private static void ClearDisabledRecipeContents(RecipeRow recipe) {
         recipe.recipesPerSecond = 0;
+        recipe.fuelConversions.Clear();
+        recipe.fuelEnergyLink = null;
         recipe.parameters = RecipeParameters.Empty;
         recipe.hierarchyEnabled = false;
         var subgroup = recipe.subgroup;
@@ -223,7 +262,7 @@ public sealed partial class ProductionTable : ProjectPageContents, IComparer<Pro
                 goto match;
             }
 
-            if (recipe.recipe.Match(query) || recipe.fuel.Match(query) || (recipe.entity?.target).Match(query)) {
+            if (recipe.recipe.Match(query) || recipe.fuels.Any(f => f.Match(query)) || (recipe.entity?.target).Match(query)) {
                 goto match;
             }
 
@@ -372,11 +411,14 @@ match:
             }
         }
 
-        if (recipe.fuel != null && !float.IsNaN(recipe.parameters.fuelUsagePerSecondPerBuilding)) {
-            _ = summer.TryGetValue(recipe.fuel, out var prev);
-            double fuelUsage = recipe.fuelUsagePerSecond;
-            prev.cons += fuelUsage;
-            summer[recipe.fuel] = prev;
+        if (!float.IsNaN(recipe.parameters.fuelUsagePerSecondPerBuilding)) {
+            foreach (var (fuel, fuelUsage, _, _) in recipe.FuelsInformation) {
+                if (fuel != null) {
+                    _ = summer.TryGetValue(fuel, out var prev);
+                    prev.cons += fuelUsage;
+                    summer[fuel] = prev;
+                }
+            }
         }
     }
 
@@ -482,7 +524,6 @@ match:
         for (int i = 0; i < allRecipes.Count; i++) {
             var recipe = allRecipes[i];
             model.columnNames[i] = recipe.SolverName;
-            model.columnCosts[i] = recipe.BaseCost;
 
             if (recipe.fixedBuildings > 0f) {
                 model.fixedRecipesPerSecond[i] = (double)recipe.fixedBuildings / recipe.parameters.recipeTime;
@@ -535,6 +576,16 @@ match:
                     AddLinkCoefficient(model, link, i, recipe, -fuelAmount);
                 }
             }
+
+            if (recipe.fuelEnergy is (var energyLink, var energyAmount)) {
+                energyLink.flags |= energyAmount > 0 ? ProductionLink.Flags.HasProduction : ProductionLink.Flags.HasConsumption;
+                AddLinkCoefficient(model, energyLink, i, recipe, energyAmount);
+            }
+        }
+
+        // The costs of the fuel conversions depend on the links of the fuels, which the loop above finds.
+        for (int i = 0; i < allRecipes.Count; i++) {
+            model.columnCosts[i] = allRecipes[i].BaseCost;
         }
 
         foreach (var link in allLinks) {
@@ -670,7 +721,7 @@ match:
     /// <returns><see langword="true"/> if the link should be preserved, or <see langword="false"/> if it is ok to delete the link.</returns>
     private bool HasDisabledRecipeReferencing(IObjectWithQuality<Goods> goods)
         => GetAllRecipes().Any(row => !row.hierarchyEnabled
-        && (row.fuel == goods
+        && (row.fuels.Contains(goods)
         || (row.recipe?.target.ingredients.Any(i => i.goods == goods.target) ?? false)
         || (row.recipe?.target.products.Any(p => p.goods == goods.target) ?? false)));
 
@@ -713,6 +764,10 @@ match:
 
         if (recipe.links.fuel != null) {
             sources.Add(recipe.links.fuel);
+        }
+
+        if (recipe.fuelEnergy is (var energyLink, var energyAmount)) {
+            (energyAmount > 0 ? targets : sources).Add(energyLink);
         }
     }
 

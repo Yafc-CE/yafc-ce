@@ -35,7 +35,10 @@ public partial class ProductionTable {
         }
 
         // Pass all remaining calls through to the underlying RecipeRow.
-        public IObjectWithQuality<Goods>? fuel => row.fuel;
+        // A row with several fuels takes the energy of its fuels from its FuelEnergyLink instead.
+        public IObjectWithQuality<Goods>? fuel => row.hasSeveralFuels ? null : row.fuel;
+        public (IProductionLink link, float amount)? fuelEnergy
+            => row.fuelEnergyLink is FuelEnergyLink link ? (link, -row.parameters.fuelUsagePerSecondPerRecipe) : null;
         public float fixedBuildings => row.fixedBuildings;
         public RecipeParameters parameters => row.parameters;
         public double recipesPerSecond { set => row.recipesPerSecond = value; }

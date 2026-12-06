@@ -58,6 +58,7 @@ public class SerializationTreeChangeDetection {
             [nameof(RecipeRow.description)] = typeof(string),
             [nameof(RecipeRow.entity)] = typeof(IObjectWithQuality<EntityCrafter>),
             [nameof(RecipeRow.fuel)] = typeof(IObjectWithQuality<Goods>),
+            [nameof(RecipeRow.additionalFuels)] = typeof(List<IObjectWithQuality<Goods>>),
             [nameof(RecipeRow.fixedBuildings)] = typeof(float),
             [nameof(RecipeRow.fixedFuel)] = typeof(bool),
             [nameof(RecipeRow.fixedIngredient)] = typeof(IObjectWithQuality<Goods>),

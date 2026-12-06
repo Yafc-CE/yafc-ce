@@ -262,6 +262,11 @@ public interface ISolverRow {
     // Variable (user-configured, for RecipeRow) properties
     internal IObjectWithQuality<Goods>? fuel { get; }
     /// <summary>
+    /// The link of the energy of a row that can burn several fuels (<see cref="FuelEnergyLink"/>), and the energy that one run of this solver row
+    /// gives to it (positive) or takes from it (negative); <see langword="null"/> if this solver row does not use such a link.
+    /// </summary>
+    internal (IProductionLink link, float amount)? fuelEnergy { get; }
+    /// <summary>
     /// If not zero, the fixed building count to be used by the solver.
     /// </summary>
     internal float fixedBuildings { get; }
@@ -274,8 +279,8 @@ public interface ISolverRow {
     internal IEnumerable<SolverIngredient> IngredientsForSolver { get; }
     /// <summary>
     /// The products, reported and scaled as required by the solver. This always reports non-zero values and real <see cref="Goods"/>, even if
-    /// the UI would show zero production and/or empty boxes. It does not include spent fuel, since the solver gets that information from
-    /// <see cref="fuel"/> instead.
+    /// the UI would show zero production and/or empty boxes. For a row that can burn several fuels, it does not include the spent fuels, which
+    /// the <see cref="FuelConversion"/>s produce.
     /// </summary>
     internal IEnumerable<SolverProduct> ProductsForSolver { get; }
     /// <summary>
@@ -341,10 +346,14 @@ public sealed class RecipeRow : ModelObject<ProductionTable>, IGroupedElement<Pr
             }
         }
     }
+    /// <summary>
+    /// The fuel of this row. If the row can burn several fuels, this is the first of them (see <see cref="fuels"/>).
+    /// </summary>
     public IObjectWithQuality<Goods>? fuel {
         get;
         set {
-            if (SerializationMap.IsDeserializing || fixedBuildings == 0 || field == value) {
+            // The building count does not depend on the fuels that a row with several fuels burns, so it does not change with them.
+            if (SerializationMap.IsDeserializing || fixedBuildings == 0 || field == value || additionalFuels.Count > 0) {
                 field = value;
             }
             else if (fixedProduct != null) {
@@ -379,6 +388,88 @@ public sealed class RecipeRow : ModelObject<ProductionTable>, IGroupedElement<Pr
             }
         }
     }
+
+    /// <summary>
+    /// The fuels that this row can burn in addition to <see cref="fuel"/>. The solver chooses how much of each fuel the row burns.
+    /// Use <see cref="SetFuels"/> to change them.
+    /// </summary>
+    public List<IObjectWithQuality<Goods>> additionalFuels { get; } = [];
+
+    /// <summary>
+    /// All fuels of this row: <see cref="fuel"/>, followed by the <see cref="additionalFuels"/>.
+    /// </summary>
+    [SkipSerialization]
+    public IEnumerable<IObjectWithQuality<Goods>> fuels => fuel is null ? [] : [fuel, .. additionalFuels];
+
+    /// <summary>
+    /// <see langword="true"/> if this row can burn several fuels.
+    /// </summary>
+    public bool hasSeveralFuels => fuel is not null && additionalFuels.Count > 0;
+
+    /// <summary>
+    /// Sets the fuels of this row: the first one becomes the <see cref="fuel"/>, the others the <see cref="additionalFuels"/>. Duplicates are
+    /// ignored. The caller records the undo.
+    /// </summary>
+    public void SetFuels(IEnumerable<IObjectWithQuality<Goods>> newFuels) {
+        List<IObjectWithQuality<Goods>> list = [.. newFuels.Distinct()];
+
+        // The order matters: while additionalFuels is not empty, setting the fuel keeps the fixed building count.
+        if (list.Count > 1) {
+            // The fuel consumption of a row with several fuels depends on the solution, so a fixed one becomes a fixed building count.
+            fixedFuel = false;
+            additionalFuels.Clear();
+            additionalFuels.AddRange(list.Skip(1));
+            fuel = list[0];
+        }
+        else {
+            fuel = list.FirstOrDefault();
+            additionalFuels.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Removes the fuels that the <see cref="entity"/> does not accept. If none remains, selects its default fuel. The caller records the undo.
+    /// </summary>
+    public void KeepAcceptedFuels() {
+        if (entity is null) {
+            return;
+        }
+
+        EntityEnergy energy = entity.target.energy;
+        List<IObjectWithQuality<Goods>> accepted = [.. fuels.Where(f => energy.fuels.Contains(f.target))];
+
+        if (accepted.Count == 0 && energy.fuels.AutoSelect(DataUtils.FavoriteFuel) is Goods defaultFuel) {
+            accepted.Add(defaultFuel.With(Quality.Normal));
+        }
+
+        if (!accepted.SequenceEqual(fuels)) {
+            SetFuels(accepted);
+        }
+    }
+
+    /// <summary>
+    /// Adds the <paramref name="newFuel"/> to the fuels of this row, or removes it if the row already has it and it is not its only fuel. The
+    /// caller records the undo.
+    /// </summary>
+    public void ToggleFuel(IObjectWithQuality<Goods> newFuel) {
+        List<IObjectWithQuality<Goods>> list = [.. fuels];
+
+        if (!list.Remove(newFuel)) {
+            list.Add(newFuel);
+        }
+
+        if (list.Count > 0) {
+            SetFuels(list);
+        }
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> if the amount of the <paramref name="goods"/> can be fixed as a product of this row. In a row with several
+    /// fuels, only the products of the recipe can be fixed, because the spent fuels depend on the solution.
+    /// </summary>
+    public bool CanFixProduct(IObjectWithQuality<Goods> goods)
+        => !hasSeveralFuels || goods == Database.itemOutput || (recipe?.target.products.Any(p => p.goods.With(recipe.quality) == goods) ?? false);
+
     internal RecipeLinks links { get; set; }
     /// <summary>
     /// If not zero, the fixed building count entered by the user, or the number of buildings required to generate the specified fixed consumption/production.
@@ -479,7 +570,28 @@ public sealed class RecipeRow : ModelObject<ProductionTable>, IGroupedElement<Pr
     public HashSet<FactorioObject> variants { get; } = [];
     [SkipSerialization] public ProductionTable linkRoot => subgroup ?? owner;
 
-    public RecipeRowIngredient FuelInformation => new(fuel, fuelUsagePerSecond, links.fuel, (fuel?.target as Fluid)?.variants?.ToArray());
+    /// <summary>
+    /// The <see cref="fuel"/> with its consumption and link. For a row with several fuels, this is the first entry of <see cref="FuelsInformation"/>.
+    /// </summary>
+    public RecipeRowIngredient FuelInformation
+        => hasSeveralFuels ? FuelsInformation.First() : new(fuel, fuelUsagePerSecond, links.fuel, (fuel?.target as Fluid)?.variants?.ToArray());
+
+    /// <summary>
+    /// Each of the <see cref="fuels"/> with its consumption and link. A row with one fuel (or none) has one entry, the <see cref="FuelInformation"/>.
+    /// </summary>
+    public IEnumerable<RecipeRowIngredient> FuelsInformation {
+        get {
+            if (!hasSeveralFuels) {
+                return [FuelInformation];
+            }
+
+            return fuels.Select(f => {
+                FuelConversion? conversion = fuelConversions.Find(c => c.burnedFuel == f);
+
+                return new RecipeRowIngredient(f, (float)(conversion?.fuelPerSecond ?? 0), conversion?.fuelLink, (f.target as Fluid)?.variants?.ToArray());
+            });
+        }
+    }
     public IEnumerable<RecipeRowIngredient> Ingredients {
         get {
             if (recipe is null) {
@@ -539,11 +651,7 @@ public sealed class RecipeRow : ModelObject<ProductionTable>, IGroupedElement<Pr
         }
 
         float factor = forSolver ? 1 : (float)recipesPerSecond; // The solver needs the products for one recipe, to produce recipesPerSecond.
-        IObjectWithQuality<Item>? spentFuel = null;
-        if (entity?.target.hasBurntInventory ?? true) {
-            // Only generate spent fuels if there's an inventory slot to put them in. If the entity is not set, assume there's a slot.
-            spentFuel = fuel.FuelResult();
-        }
+        List<(IObjectWithQuality<Item> goods, float amount, IProductionLink? link)> spentFuels = forSolver && hasSeveralFuels ? [] : SpentFuelsPerRecipe();
 
         List<float> upgradeProbabilities = [1];
         if (parameters.activeEffects.qualityMod > 0) {
@@ -576,10 +684,11 @@ public sealed class RecipeRow : ModelObject<ProductionTable>, IGroupedElement<Pr
                 for (int j = 0; j < upgradeProbabilities.Count; j++) {
                     // The result amount for this quality is the normal output amount times the probability of this quality,
                     float amount = baseAmount * upgradeProbabilities[j];
-                    if (product.goods.With(quality) == spentFuel) {
+                    int spent = spentFuels.FindIndex(s => s.goods == product.goods.With(quality));
+                    if (spent >= 0) {
                         // ... plus the spent fuel, if applicable.
-                        amount += parameters.fuelUsagePerSecondPerRecipe;
-                        spentFuel = null; // Done thinking about spent fuel
+                        amount += spentFuels[spent].amount;
+                        spentFuels.RemoveAt(spent); // Done thinking about this spent fuel
                     }
 
                     if (amount > 0) {
@@ -590,16 +699,60 @@ public sealed class RecipeRow : ModelObject<ProductionTable>, IGroupedElement<Pr
             }
         }
 
-        if (spentFuel != null) {
-            var link = links.products[i, spentFuel.quality];
-            yield return (spentFuel, parameters.fuelUsagePerSecondPerRecipe * factor, link, i, null);
+        foreach (var (spentFuel, amount, link) in spentFuels) {
+            yield return (spentFuel, amount * factor, link ?? links.products[i, spentFuel.quality], i, null);
+            i++;
         }
+    }
+
+    /// <summary>
+    /// Returns the spent fuels of one run of the recipe. For a row with several fuels, they come with their links from the
+    /// <see cref="fuelConversions"/> of the last solve. For a row with one fuel, the link is <see langword="null"/>: the spent fuel is a product
+    /// of the row.
+    /// </summary>
+    private List<(IObjectWithQuality<Item> goods, float amount, IProductionLink? link)> SpentFuelsPerRecipe() {
+        if (!(entity?.target.hasBurntInventory ?? true)) {
+            // Only generate spent fuels if there's an inventory slot to put them in. If the entity is not set, assume there's a slot.
+            return [];
+        }
+
+        if (!hasSeveralFuels) {
+            return fuel.FuelResult() is IObjectWithQuality<Item> spentFuel ? [(spentFuel, parameters.fuelUsagePerSecondPerRecipe, null)] : [];
+        }
+
+        List<(IObjectWithQuality<Item> goods, float amount, IProductionLink? link)> result = [];
+
+        foreach (FuelConversion conversion in fuelConversions) {
+            if (conversion.spentFuel is not IObjectWithQuality<Item> spentFuel) {
+                continue;
+            }
+
+            float amount = recipesPerSecond > 0 ? (float)(conversion.fuelPerSecond / recipesPerSecond) : 0;
+            int index = result.FindIndex(s => s.goods == spentFuel);
+
+            if (index >= 0) {
+                result[index] = (spentFuel, result[index].amount + amount, result[index].link);
+            }
+            else {
+                result.Add((spentFuel, amount, conversion.spentFuelLink));
+            }
+        }
+
+        return result;
     }
 
     // Computed variables
     internal RecipeParameters parameters { get; set; } = RecipeParameters.Empty;
     public double recipesPerSecond { get; internal set; }
     internal float fuelUsagePerSecond => (float)(parameters.fuelUsagePerSecondPerRecipe * recipesPerSecond);
+    /// <summary>
+    /// For a row with several fuels, the solver rows that burn each of its fuels, from the last solve.
+    /// </summary>
+    internal List<FuelConversion> fuelConversions { get; } = [];
+    /// <summary>
+    /// For a row with several fuels, the link of the energy that its fuels give it, from the last solve.
+    /// </summary>
+    internal FuelEnergyLink? fuelEnergyLink { get; set; }
     public UsedModule usedModules => parameters.modules;
     public WarningFlags warningFlags => parameters.warningFlags;
     public bool FindLink(IObjectWithQuality<Goods> goods, [MaybeNullWhen(false)] out IProductionLink link) => linkRoot.FindLink(goods, out link);
@@ -744,7 +897,8 @@ public sealed class RecipeRow : ModelObject<ProductionTable>, IGroupedElement<Pr
             // Step 4 is only performed after step 1 and when the possibly-changed entity accepts the old fuel.
             //      If the entity does not accept the old fuel, a caller must set an appropriate fuel.
 
-            if (row.fixedProduct != null && (row.fixedProduct == row.fuel.FuelResult() || row.fixedProduct == Database.itemOutput)) {
+            // A row with several fuels has no spent fuel in its own production (the FuelConversions produce it).
+            if (!row.hasSeveralFuels && row.fixedProduct != null && (row.fixedProduct == row.fuel.FuelResult() || row.fixedProduct == Database.itemOutput)) {
                 oldFuel = row.fuel;
                 row.fuel = Database.voidEnergy; // step 1
             }
@@ -833,7 +987,7 @@ public sealed class RecipeRow : ModelObject<ProductionTable>, IGroupedElement<Pr
 
         float production = getProduction(goods);
         float consumption = getConsumption(goods);
-        float fuelUsage = fuel == goods ? FuelInformation.Amount : 0;
+        float fuelUsage = FuelsInformation.Where(f => f.Goods == goods).Sum(f => f.Amount);
         float localFlow = production - consumption - fuelUsage;
         return localFlow;
 
@@ -895,9 +1049,9 @@ public interface IProductionLink {
     internal float linkFlow { set; }
 
     /// <summary>
-    /// The link that should be displayed when the user requests a link summary.
+    /// The link that should be displayed when the user requests a link summary; <see langword="null"/> for a link that the user does not see.
     /// </summary>
-    ProductionLink DisplayLink { get; }
+    ProductionLink? DisplayLink { get; }
 }
 
 /// <summary>
@@ -949,7 +1103,7 @@ public class ProductionLink(ProductionTable group, IObjectWithQuality<Goods> goo
     float IProductionLink.notMatchedFlow { get => notMatchedFlow; set => notMatchedFlow = value; }
     float IProductionLink.linkFlow { set => linkFlow = value; }
     int IProductionLink.solverIndex { get; set; }
-    ProductionLink IProductionLink.DisplayLink => this;
+    ProductionLink? IProductionLink.DisplayLink => this;
 
     public IEnumerable<string> LinkWarnings {
         get {
