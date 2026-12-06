@@ -1221,8 +1221,8 @@ goodsHaveNoProduction:;
                 }
             }
 
-            if (iLink != null && gui.BuildButton(LSs.ProductionTableViewLinkSummary) && gui.CloseDropdown()) {
-                ProductionLinkSummaryScreen.Show(iLink.DisplayLink);
+            if (iLink?.DisplayLink is ProductionLink displayLink && gui.BuildButton(LSs.ProductionTableViewLinkSummary) && gui.CloseDropdown()) {
+                ProductionLinkSummaryScreen.Show(displayLink);
             }
 
             if (link != null && link.owner == context) {

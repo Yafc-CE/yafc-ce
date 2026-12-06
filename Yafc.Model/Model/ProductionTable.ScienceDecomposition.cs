@@ -13,6 +13,7 @@ public partial class ProductionTable {
     /// <param name="ingredientLink">The (implicit) link for the input pack.</param>
     private class ScienceDecomposition(Goods pack, Quality quality, IProductionLink productLink, ImplicitLink ingredientLink) : ISolverRow {
         public IObjectWithQuality<Goods>? fuel => null;
+        public (IProductionLink link, float amount)? fuelEnergy => null;
 
         /// <summary>
         /// Always 0; the solver must scale this recipe to match the available quality packs.

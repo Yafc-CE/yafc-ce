@@ -9,10 +9,11 @@ namespace Yafc.Model.Tests.Model;
 
 /// <summary>
 /// Tests the fuel of recipe rows. In ProductionTableFuelTests.lua, 10 burner buildings (assembling-machine-f1, 75 kW) make 1 plate per second
-/// with "smelt", so they burn 0.75 MW: 0.375 wood (2 MJ) or 0.1875 coal (4 MJ) per second. Wood and coal leave ash.
+/// with "smelt", so they burn 0.75 MW: 0.375 wood (2 MJ), 0.1875 coal (4 MJ), 0.075 canisters (10 MJ) or 0.05 fuel (15 MJ) per second. Wood and
+/// coal leave ash, a canister leaves an empty canister, and fuel leaves nothing.
 /// </summary>
 [Collection("LuaDependentTests")]
-public class ProductionTableFuelTests {
+public partial class ProductionTableFuelTests {
     [Fact]
     public async Task Solve_BurnerWithBurntInventory_AddsTheSpentFuelAfterTheProducts() {
         (ProductionTable table, ProjectPage page) = CreatePage();
@@ -172,7 +173,7 @@ public class ProductionTableFuelTests {
     [Fact]
     public void AddRecipe_FavoriteFuel_IsTheFuelOfTheRow() {
         (ProductionTable table, _) = CreatePage();
-        Project.current.preferences.ToggleFavorite(Database.allCrafters.Single(c => c.name == "assembling-machine-f1")); // A burner building.
+        Project.current.preferences.ToggleFavorite(Crafter("assembling-machine-f1")); // A burner building.
         Project.current.preferences.ToggleFavorite(Goods("coal").target); // Wood is the fuel without favorites.
 
         table.AddRecipe(Recipe("smelt"), DataUtils.DeterministicComparer);
@@ -216,7 +217,7 @@ public class ProductionTableFuelTests {
     private static RecipeRow AddRow(ProductionTable table, string recipe, string fuel, string crafter = "assembling-machine-f1") {
         table.AddRecipe(Recipe(recipe), DataUtils.DeterministicComparer);
         RecipeRow row = table.recipes[^1];
-        row.entity = Database.allCrafters.Single(c => c.name == crafter).With(Quality.Normal);
+        row.entity = CrafterWithQuality(crafter);
 
         if (fuel is not null) {
             row.fuel = Goods(fuel);
@@ -227,7 +228,18 @@ public class ProductionTableFuelTests {
 
     private static IObjectWithQuality<RecipeOrTechnology> Recipe(string name) => Database.recipes.all.Single(r => r.name == name).With(Quality.Normal);
 
-    private static IObjectWithQuality<Goods> Goods(string name) => Database.items.all.Single(i => i.name == name).With(Quality.Normal);
+    private static IObjectWithQuality<EntityCrafter> CrafterWithQuality(string name) => Crafter(name).With(Quality.Normal);
+
+    private static EntityCrafter Crafter(string name) => Database.allCrafters.Single(c => c.name == name);
+
+    private static IObjectWithQuality<Goods> Goods(string name) => Database.goods.all.Single(g => g.name == name).With(Quality.Normal);
+
+    /// <summary>
+    /// Sets the cost of a craft of the <paramref name="recipe"/> in the solver. The recipes in ProductionTableFuelTests.lua cost nothing, because
+    /// the cost analysis skips them: their ingredient has no source.
+    /// </summary>
+    private static void SetRecipeCost(string recipe, float cost)
+        => CostAnalysis.Instance.recipeCost[Database.recipes.all.OfType<Recipe>().Single(r => r.name == recipe)] = cost;
 
     private static ProductionLink CreateLink(ProductionTable table, string goodsName, float amount) {
         IObjectWithQuality<Goods> goods = Goods(goodsName);
