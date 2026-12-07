@@ -2,6 +2,7 @@
 using System.Linq;
 using System.Threading.Tasks;
 using Xunit;
+using Yafc.Blueprints;
 using Yafc.I18n;
 
 namespace Yafc.Model.Tests.Model;
@@ -105,6 +106,30 @@ public partial class ProductionTableFuelTests {
         Assert.Null(await table.Solve(page));
 
         AssertFuels(row, ("coal", 0f), ("canister", 0.075f));
+    }
+
+    [Fact]
+    public async Task BurnedFuelsInformation_HasTheBurnedFuelsOrElseTheFirstOne() {
+        (ProductionTable table, ProjectPage page) = CreatePage();
+        RecipeRow row = AddSmelter(table, "coal", "wood", "canister");
+        _ = CreateLink(table, "plate", 1f);
+        _ = CreateLink(table, "canister", -0.05f); // 0.5 MW
+
+        Assert.Equal([Goods("coal")], row.BurnedFuelsInformation.Select(f => f.Goods));
+
+        Assert.Null(await table.Solve(page));
+
+        Assert.Equal([Goods("coal"), Goods("canister")], row.BurnedFuelsInformation.Select(f => f.Goods));
+    }
+
+    [Fact]
+    public void ExportRecipiesAsBlueprint_RowWithSeveralFuels_RequestsNoFuel() {
+        (ProductionTable table, _) = CreatePage();
+        RecipeRow row = AddSmelter(table, "coal", "canister");
+
+        string json = BlueprintUtilities.ExportRecipiesAsBlueprint("test", [row], true, BlueprintFormat.RawJson);
+
+        Assert.DoesNotContain("burner_fuel_inventory", json);
     }
 
     [Fact]
@@ -289,6 +314,22 @@ public partial class ProductionTableFuelTests {
         RecipeRow copy = row.CopyAsUnbuilt(new ErrorCollector());
 
         Assert.Equal(row.fuels, copy!.fuels);
+    }
+
+    // The fluid-burning row accepts only the gas, and the electric row none of the fuels.
+    [Fact]
+    public void SetFuelsOfAllRows_GivesEachRowTheFuelsThatItAccepts() {
+        (ProductionTable table, _) = CreatePage();
+        RecipeRow smelter = AddSmelter(table, "fuel");
+        RecipeRow fluidRow = AddRow(table, "smelt", "oil", "assembling-machine-g1");
+        RecipeRow electricRow = AddRow(table, "smelt", null, "assembling-machine-e1");
+        IObjectWithQuality<Goods>[] electricFuels = [.. electricRow.fuels];
+
+        table.SetFuelsOfAllRows([Goods("wood"), Goods("gas"), Goods("coal")]);
+
+        Assert.Equal([Goods("wood"), Goods("coal")], smelter.fuels);
+        Assert.Equal([Goods("gas")], fluidRow.fuels);
+        Assert.Equal(electricFuels, electricRow.fuels);
     }
 
     private static RecipeRow AddSmelter(ProductionTable table, params string[] fuels) {

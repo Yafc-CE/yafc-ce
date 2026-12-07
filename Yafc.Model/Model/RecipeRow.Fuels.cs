@@ -45,6 +45,11 @@ public sealed partial class RecipeRow {
     }
 
     /// <summary>
+    /// Returns <see langword="true"/> if the <see cref="entity"/> of this row can burn the <paramref name="fuel"/>.
+    /// </summary>
+    public bool AcceptsFuel(Goods fuel) => entity?.target.energy.fuels.Contains(fuel) ?? false;
+
+    /// <summary>
     /// Removes the fuels that the <see cref="entity"/> does not accept. If none remains, selects its default fuel. The caller records the undo.
     /// </summary>
     public void KeepAcceptedFuels() {
@@ -86,6 +91,12 @@ public sealed partial class RecipeRow {
     /// </summary>
     public bool CanFixProduct(IObjectWithQuality<Goods> goods)
         => !hasSeveralFuels || goods == Database.itemOutput || (recipe?.target.products.Any(p => p.goods.With(recipe.quality) == goods) ?? false);
+
+    /// <summary>
+    /// The fuel that blueprints request for the buildings of this row, or <see langword="null"/>. A row with several fuels may get any of them,
+    /// so it requests none.
+    /// </summary>
+    public IObjectWithQuality<Goods>? blueprintFuel => fuel is null || fuel.target.isPower || hasSeveralFuels ? null : fuel;
 
     /// <summary>
     /// For a row with several fuels, the solver rows that burn each of its fuels, from the last solve.
@@ -149,6 +160,18 @@ public sealed partial class RecipeRow {
 
                 return new RecipeRowIngredient(f, (float)(conversion?.fuelPerSecond ?? 0), conversion?.fuelLink, (f.target as Fluid)?.variants?.ToArray());
             });
+        }
+    }
+
+    /// <summary>
+    /// The entries of <see cref="FuelsInformation"/> of the fuels that this row burns, or the first entry if it burns none.
+    /// </summary>
+    public IReadOnlyList<RecipeRowIngredient> BurnedFuelsInformation {
+        get {
+            List<RecipeRowIngredient> all = [.. FuelsInformation];
+            List<RecipeRowIngredient> burned = [.. all.Where(f => f.Amount > 0)];
+
+            return burned.Count > 0 ? burned : all[..1];
         }
     }
 

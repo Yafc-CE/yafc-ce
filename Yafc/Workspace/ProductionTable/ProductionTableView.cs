@@ -12,7 +12,7 @@ using Yafc.Windows;
 
 namespace Yafc;
 
-public class ProductionTableView : ProjectPageView<ProductionTable> {
+public partial class ProductionTableView : ProjectPageView<ProductionTable> {
     private readonly FlatHierarchy<RecipeRow, ProductionTable> flatHierarchyBuilder;
     private readonly RecipeRowFocusManager _focusManager = new();
 
@@ -396,15 +396,19 @@ goodsHaveNoProduction:;
         }
     }
 
-    private class EntityColumn(ProductionTableView view) : ProductionTableDataColumn(view, LSs.ProductionTableHeaderEntity, 8f) {
+    // Wide enough for the building and two fuels; more fuels wrap to the next line.
+    private class EntityColumn(ProductionTableView view) : ProductionTableDataColumn(view, LSs.ProductionTableHeaderEntity, 11f) {
         public override void BuildElement(ImGui gui, RecipeRow recipe) {
             if (recipe.isOverviewMode || recipe.recipe is null) {
                 return;
             }
 
             Click click;
-            using (var group = gui.EnterGroup(default, RectAllocator.Stretch, spacing: 0f)) {
-                group.SetWidth(3f);
+            // The building and its fuels are spaced like the goods of the other columns.
+            using ImGuiUtils.InlineGridBuilder grid = gui.EnterInlineGrid(3f, 1f);
+            grid.Next();
+
+            using (gui.EnterGroup(default, RectAllocator.Stretch, spacing: 0f)) {
                 if (recipe is { fixedBuildings: > 0, fixedFuel: false, fixedIngredient: null, fixedProduct: null, hierarchyEnabled: true }) {
                     DisplayAmount amount = recipe.fixedBuildings;
                     GoodsWithAmountEvent evt = gui.BuildFactorioObjectWithEditableAmount(recipe.entity, amount, ButtonDisplayStyle.ProductionTableUnscaled,
@@ -445,9 +449,7 @@ goodsHaveNoProduction:;
                     _ = recipe.RecordUndo();
                     recipe.entity = favoriteCrafter.With(recipe.entity?.quality ?? Quality.MaxAccessible);
 
-                    if (!recipe.entity.target.energy.fuels.Contains(recipe.fuel?.target)) {
-                        recipe.fuel = recipe.entity.target.energy.fuels.AutoSelect(DataUtils.FavoriteFuel).With(Quality.Normal);
-                    }
+                    recipe.KeepAcceptedFuels();
                 }
                 else if (recipe.fixedBuildings > 0) {
                     recipe.RecordUndo().fixedBuildings = 0;
@@ -464,15 +466,27 @@ goodsHaveNoProduction:;
                 }
             }
 
-            gui.AllocateSpacing(0.5f);
             if (recipe.fuel != Database.voidEnergy || recipe.entity == null || recipe.entity.target.energy.type != EntityEnergyType.Void) {
-                var (fuel, fuelAmount, fuelLink, _) = recipe.FuelInformation;
-                view.BuildGoodsIcon(gui, fuel, fuelLink, fuelAmount, ProductDropdownType.Fuel, recipe, recipe.linkRoot, HintLocations.OnProducingRecipes);
-            }
-            else {
-                if (recipe.recipe == Database.electricityGeneration && recipe.entity.target.factorioType is "solar-panel" or "lightning-attractor") {
-                    BuildAccumulatorView(gui, recipe);
+                IReadOnlyList<RecipeRowIngredient> burned = recipe.BurnedFuelsInformation;
+
+                foreach ((IObjectWithQuality<Goods>? fuel, float fuelAmount, ProductionLink? fuelLink, _) in burned) {
+                    grid.Next();
+                    view.BuildGoodsIcon(gui, fuel, fuelLink, fuelAmount, ProductDropdownType.Fuel, recipe, recipe.linkRoot, HintLocations.OnProducingRecipes);
                 }
+
+                // The other fuels are in the fuel menu.
+                RecipeRowIngredient[] others = [.. recipe.FuelsInformation.Where(f => !burned.Any(b => b.Goods == f.Goods))];
+
+                if (others.Length > 0) {
+                    // As high as the last fuel with its amount.
+                    float height = gui.lastRect.Height;
+                    grid.Next();
+                    view.BuildOtherFuelsButton(gui, recipe, burned[0], others, height);
+                }
+            }
+            else if (recipe.recipe == Database.electricityGeneration && recipe.entity.target.factorioType is "solar-panel" or "lightning-attractor") {
+                grid.Next();
+                BuildAccumulatorView(gui, recipe);
             }
         }
 
@@ -565,16 +579,14 @@ goodsHaveNoProduction:;
                 if (favoriteCrafter == recipe.entity?.target) { favoriteCrafter = null; }
                 bool willResetFixed = favoriteCrafter == null, willResetBuilt = willResetFixed && recipe.fixedBuildings == 0;
 
-                gui.BuildInlineObjectListAndButton(recipe.recipe.target.crafters, sel => {
+                gui.BuildInlineObjectListAndButton(recipe.recipe.target.crafters, (EntityCrafter sel) => {
                     if (recipe.entity?.target == sel) {
                         return;
                     }
 
                     _ = recipe.RecordUndo();
                     recipe.entity = sel.With(options.SelectedQuality);
-                    if (!sel.energy.fuels.Contains(recipe.fuel?.target)) {
-                        recipe.fuel = recipe.entity.target.energy.fuels.AutoSelect(DataUtils.FavoriteFuel).With(Quality.Normal);
-                    }
+                    recipe.KeepAcceptedFuels();
                 }, options);
 
                 gui.AllocateSpacing(0.5f);
@@ -661,8 +673,8 @@ goodsHaveNoProduction:;
                                 }
                             }
 
-                            if (Preferences.Instance.exportEntitiesWithFuelFilter && recipe.fuel is not null && !recipe.fuel.target.isPower) {
-                                entity.SetFuel(recipe.fuel.target.name, recipe.fuel.quality.name);
+                            if (Preferences.Instance.exportEntitiesWithFuelFilter && recipe.blueprintFuel is IObjectWithQuality<Goods> fuel) {
+                                entity.SetFuel(fuel.target.name, fuel.quality.name);
                             }
 
                             BlueprintString bp = new BlueprintString(recipe.recipe.target.locName) { blueprint = { entities = { entity } } };
@@ -688,9 +700,7 @@ goodsHaveNoProduction:;
                             _ = recipe.RecordUndo();
                             recipe.entity = set.With(recipe.entity?.quality ?? Quality.Normal);
 
-                            if (!set.energy.fuels.Contains(recipe.fuel?.target)) {
-                                recipe.fuel = recipe.entity.target.energy.fuels.AutoSelect(DataUtils.FavoriteFuel).With(Quality.Normal);
-                            }
+                            recipe.KeepAcceptedFuels();
                         }
                     }
                 });
@@ -705,15 +715,7 @@ goodsHaveNoProduction:;
             }
 
             if (gui.BuildButton(LSs.ProductionTableMassSetFuel) && gui.CloseDropdown()) {
-                SelectSingleObjectPanel.SelectWithQuality(Database.goods.all.Where(x => x.fuelValue > 0), new(LSs.ProductionTableMassSetFuel, DataUtils.FavoriteFuel), set => {
-                    DataUtils.FavoriteFuel.AddToFavorite(set.target, 10);
-
-                    foreach (var recipe in view.GetRecipesRecursive()) {
-                        if (recipe.entity != null && recipe.entity.target.energy.fuels.Contains(set.target)) {
-                            recipe.RecordUndo().fuel = set;
-                        }
-                    }
-                });
+                view.MassSetFuel();
             }
 
             if (gui.BuildButton(LSs.ShoppingList) && gui.CloseDropdown()) {
@@ -724,7 +726,7 @@ goodsHaveNoProduction:;
                 bool includeFuel = Preferences.Instance.exportEntitiesWithFuelFilter;
                 var uniqueEntites = view
                     .GetRecipesRecursive()
-                    .DistinctBy(row => (row.entity, row.recipe, includeFuel ? row.fuel : null));
+                    .DistinctBy(row => (row.entity, row.recipe, includeFuel ? row.blueprintFuel : null));
 
                 _ = SDL.SDL_SetClipboardText(BlueprintUtilities.ExportRecipiesAsBlueprint(
                     view.projectPage!.name, // null-forgiving: An active view always has an active page.
@@ -1044,21 +1046,8 @@ goodsHaveNoProduction:;
         targetGui.ShowDropDown(rect, dropDownContent, new Padding(1f), 25f);
 
         void dropDownContent(ImGui gui) {
-            if (type == ProductDropdownType.Fuel && recipe?.entity != null) {
-                EntityEnergy? energy = recipe.entity.target.energy;
-
-                if (energy == null || energy.fuels.Length == 0) {
-                    gui.BuildText(LSs.ProductionTableAlertNoKnownFuels);
-                }
-                else if (energy.fuels.Length > 1 || energy.fuels[0] != recipe.fuel?.target) {
-                    Func<Goods, string> fuelDisplayFunc = energy.type == EntityEnergyType.FluidHeat
-                         ? g => DataUtils.FormatAmount(g.fluid?.heatValue ?? 0, UnitOfMeasure.Megajoule)
-                         : g => DataUtils.FormatAmount(g.fuelValue, UnitOfMeasure.Megajoule);
-
-                    BuildFavorites(gui, recipe.fuel!.target, LSs.ProductionTableAddFuelToFavorites);
-                    gui.BuildInlineObjectListAndButton(energy.fuels, fuel => recipe.RecordUndo().fuel = fuel.With(Quality.Normal),
-                        new ObjectSelectOptions<Goods>(LSs.ProductionTableSelectFuel, DataUtils.FavoriteFuel, ExtraText: fuelDisplayFunc));
-                }
+            if (type == ProductDropdownType.Fuel && recipe != null) {
+                BuildFuelMenu(gui, recipe);
             }
 
             if (variants != null) {
@@ -1267,7 +1256,14 @@ goodsHaveNoProduction:;
             #endregion
 
             #region Fixed production/consumption
-            if (goods != null && recipe != null && recipe.hierarchyEnabled) {
+            if (goods != null && recipe != null && recipe.hierarchyEnabled
+                // In a row with several fuels, the amounts of the fuels and spent fuels depend on the solution, so they cannot be fixed.
+                && type switch {
+                    ProductDropdownType.Fuel => !recipe.hasSeveralFuels,
+                    ProductDropdownType.Product => recipe.CanFixProduct(goods),
+                    _ => true,
+                }) {
+
                 if (recipe.fixedBuildings == 0
                     || (type == ProductDropdownType.Fuel && !recipe.fixedFuel)
                     || (type == ProductDropdownType.Ingredient && recipe.fixedIngredient != goods)

@@ -166,8 +166,9 @@ public static class ImmediateWidgets {
         return gui.BuildFactorioObjectButtonBackground(gui.lastRect, obj, displayStyle.BackgroundColor, displayStyle.DrawTransparent, tooltipOptions);
     }
 
+    /// <param name="rightMargin">The width to leave empty at the right side of the button, for example for a checkmark.</param>
     public static Click BuildFactorioObjectButtonWithText(this ImGui gui, IFactorioObjectWrapper? obj, string? extraText = null,
-        IconDisplayStyle? iconDisplayStyle = null, float indent = 0f, ObjectTooltipOptions tooltipOptions = default) {
+        IconDisplayStyle? iconDisplayStyle = null, float indent = 0f, ObjectTooltipOptions tooltipOptions = default, float rightMargin = 0f) {
 
         iconDisplayStyle ??= IconDisplayStyle.Default;
         using (gui.EnterRow()) {
@@ -185,6 +186,11 @@ public static class ImmediateWidgets {
                 gui.BuildIcon(Icon.StarFull, 1f);
             }
 
+            if (rightMargin > 0) {
+                gui.allocator = RectAllocator.RightRow;
+                _ = gui.AllocateRect(rightMargin, 0);
+            }
+
             if (extraText != null) {
                 gui.AllocateSpacing();
                 gui.allocator = RectAllocator.RightRow;
@@ -195,6 +201,14 @@ public static class ImmediateWidgets {
         }
 
         return gui.BuildFactorioObjectButtonBackground(gui.lastRect, obj, tooltipOptions: tooltipOptions);
+    }
+
+    /// <summary>Builds the icon of the <paramref name="obj"/> with its name to the right, for example in a tooltip.</summary>
+    public static void BuildFactorioObjectIconWithName(this ImGui gui, IFactorioObjectWrapper? obj) {
+        using (gui.EnterRow()) {
+            gui.BuildFactorioObjectIcon(obj);
+            gui.RemainingRow().BuildText(obj?.target.locName ?? LSs.FactorioObjectNone, TextBlockDisplayStyle.WrappedText);
+        }
     }
 
     internal static bool BuildInlineObjectList<T>(this ImGui gui, IEnumerable<T> list, [NotNullWhen(true)] out T? selected, ObjectSelectOptions<T> options) where T : class, IFactorioObjectWrapper {
@@ -215,24 +229,32 @@ public static class ImmediateWidgets {
         }
 
         selected = null;
+        // Leave room for the checkmark, so that it does not cover the text.
+        float markWidth = options.Checkmark is null && options.YellowMark is null ? 0f : 1.5f;
 
         foreach (T elem in sortedList.Take(options.MaxCount)) {
             string? extraText = options.ExtraText?.Invoke(elem);
 
-            if (gui.BuildFactorioObjectButtonWithText(elem, extraText) == Click.Left) {
+            if (gui.BuildFactorioObjectButtonWithText(elem, extraText, rightMargin: markWidth) == Click.Left) {
                 selected = elem;
             }
 
             if (gui.isBuilding && (options.Checkmark?.Invoke(elem) ?? false)) {
-                gui.DrawIcon(Rect.Square(gui.lastRect.Right - 1f, gui.lastRect.Center.Y, 1.5f), Icon.Check, SchemeColor.GreenIcon);
+                gui.DrawCheckmark(SchemeColor.GreenIcon);
             }
             else if (gui.isBuilding && (options.YellowMark?.Invoke(elem) ?? false)) {
-                gui.DrawIcon(Rect.Square(gui.lastRect.Right - 1f, gui.lastRect.Center.Y, 1.5f), Icon.Check, SchemeColor.TagColorYellowIcon);
+                gui.DrawCheckmark(SchemeColor.TagColorYellowIcon);
             }
         }
 
         return selected != null;
     }
+
+    /// <summary>
+    /// Draws a checkmark at the right side of the last built element.
+    /// </summary>
+    public static void DrawCheckmark(this ImGui gui, SchemeColor color)
+        => gui.DrawIcon(Rect.Square(gui.lastRect.Right - 1f, gui.lastRect.Center.Y, 1.5f), Icon.Check, color);
 
     /// <param name="selectItem">An action to be called whenever an item is selected from the list, and for each selected item when the
     /// subsequent <see cref="SelectObjectPanel{TResult, TDisplay}"/> is confirmed.</param>

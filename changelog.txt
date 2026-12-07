@@ -41,6 +41,7 @@ Date:
         - Update the solver to add the cost analysis cost of imported goods to the recipes that use them, so a recipe that uses an imported intermediate product no longer looks cheaper than one that makes it. This can change which of the alternative recipes a page uses.
         - Update the Legacy Summary so a goods column can also be dragged by its icon, not only by its amount.
         - Update the Legacy Summary so the Other column can be made much wider, like the Ingredients column of a production sheet.
+        - Add several fuels to one recipe with Ctrl+click in the fuel menu, or to all recipes of a sheet with "Set fuel for all recipes". The solver chooses how much of each to burn; at equal cost, it prefers the fuels supplied in the sheet, then the earlier ones.
     Fixes:
         - Support prototype-stage JSON and string exports in mods. YAFC suppresses script-output file writes while continuing to load the mod.
         - Cost analysis: mining recipes in Factorio 2.0 were always penalized as if the resource was extremely rare. Mined resources are now considerably cheaper.
