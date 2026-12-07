@@ -26,6 +26,13 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
     /// </summary>
     internal readonly record struct Coefficient(int row, int column, float amount);
 
+    /// <summary>
+    /// A desired product of the root table in the range analysis mode: its chest is full at <paramref name="min"/>, and requests
+    /// <paramref name="max"/>.
+    /// </summary>
+    /// <param name="row">The row of the desired product's link.</param>
+    internal readonly record struct Chest(int row, double min, double max, ProductionLink link);
+
     internal sealed class Solution(Solver.ResultStatus status, bool diagnosticsRan) {
         /// <summary>
         /// The status reported by the last solver run. If <see cref="diagnosticsRan"/> is <see langword="true"/>, this is the status of the
@@ -81,6 +88,10 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
     /// If not <see langword="null"/>, the column is fixed to this number of recipe runs per second.
     /// </summary>
     public double?[] fixedRecipesPerSecond { get; } = new double?[recipes.Count];
+    /// <summary>
+    /// In the range analysis mode, the desired products of the root table, with the amounts of their chests. Empty otherwise.
+    /// </summary>
+    public List<Chest> chests { get; } = [];
     /// <summary>
     /// The name of each row, for the solver's logs.
     /// </summary>
