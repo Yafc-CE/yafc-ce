@@ -407,10 +407,59 @@ public sealed class RecipeRow : ModelObject<ProductionTable>, IGroupedElement<Pr
     public bool hasSeveralFuels => fuel is not null && additionalFuels.Count > 0;
 
     /// <summary>
+    /// The <see cref="FavoriteFuelSet.id"/> of the favorite set of fuels (fuel bus) that this row burns, or <see cref="Guid.Empty"/>. The row burns
+    /// the fuels of the set that its building accepts. <see cref="SetFuels"/> clears it.
+    /// </summary>
+    public Guid fuelSetId { get; set; }
+
+    /// <summary>
+    /// The favorite set of fuels that this row burns, or <see langword="null"/> if it burns none, or the set was removed.
+    /// </summary>
+    [SkipSerialization]
+    public FavoriteFuelSet? fuelSet => (GetRoot() as Project)?.preferences.FindFavoriteFuelSet(fuelSetId);
+
+    /// <summary>
     /// Sets the fuels of this row: the first one becomes the <see cref="fuel"/>, the others the <see cref="additionalFuels"/>. Duplicates are
-    /// ignored. The caller records the undo.
+    /// ignored. The row stops burning its <see cref="fuelSet"/>. The caller records the undo.
     /// </summary>
     public void SetFuels(IEnumerable<IObjectWithQuality<Goods>> newFuels) {
+        fuelSetId = Guid.Empty;
+        ApplyFuels(newFuels);
+    }
+
+    /// <summary>
+    /// Makes this row burn the favorite <paramref name="set"/> of fuels: the fuels of the set that the <see cref="entity"/> accepts. If it accepts
+    /// none of them, the row keeps its fuels. The caller records the undo.
+    /// </summary>
+    public void SetFuelSet(FavoriteFuelSet set) {
+        fuelSetId = set.id;
+
+        if (AcceptedFuels(set.fuels) is { Count: > 0 } fuels) {
+            ApplyFuels(fuels);
+        }
+    }
+
+    /// <summary>
+    /// Gives this row the default fuels of its <see cref="entity"/>: the <see cref="DataUtils.DefaultFuelSet"/>, or else the
+    /// <see cref="DataUtils.DefaultFuels"/>. The caller records the undo.
+    /// </summary>
+    public void SetDefaultFuels() {
+        if (entity is null) {
+            return;
+        }
+
+        if (DataUtils.DefaultFuelSet(entity.target) is FavoriteFuelSet set) {
+            SetFuelSet(set);
+        }
+        else {
+            SetFuels(DataUtils.DefaultFuels(entity.target));
+        }
+    }
+
+    private List<IObjectWithQuality<Goods>> AcceptedFuels(IEnumerable<Goods> candidates)
+        => [.. candidates.Where(f => entity?.target.energy.fuels.Contains(f) ?? false).Select(f => f.With(Quality.Normal))];
+
+    private void ApplyFuels(IEnumerable<IObjectWithQuality<Goods>> newFuels) {
         List<IObjectWithQuality<Goods>> list = [.. newFuels.Distinct()];
 
         // The order matters: while additionalFuels is not empty, setting the fuel keeps the fixed building count.
@@ -428,22 +477,32 @@ public sealed class RecipeRow : ModelObject<ProductionTable>, IGroupedElement<Pr
     }
 
     /// <summary>
-    /// Removes the fuels that the <see cref="entity"/> does not accept. If none remains, selects its default fuels
-    /// (<see cref="DataUtils.DefaultFuels"/>). The caller records the undo.
+    /// Removes the fuels that the <see cref="entity"/> does not accept; a row that burns a <see cref="fuelSet"/> gets the fuels of the set that the
+    /// entity accepts. If none remains, selects its default fuels (<see cref="SetDefaultFuels"/>); a row that burns a set keeps it. The caller
+    /// records the undo.
     /// </summary>
     public void KeepAcceptedFuels() {
         if (entity is null) {
             return;
         }
 
-        List<IObjectWithQuality<Goods>> accepted = [.. fuels.Where(f => entity.target.energy.fuels.Contains(f.target))];
+        List<IObjectWithQuality<Goods>> accepted = fuelSet is FavoriteFuelSet set ? AcceptedFuels(set.fuels) : [];
 
         if (accepted.Count == 0) {
-            accepted = DataUtils.DefaultFuels(entity.target);
+            accepted = [.. fuels.Where(f => entity.target.energy.fuels.Contains(f.target))];
         }
 
-        if (!accepted.SequenceEqual(fuels)) {
-            SetFuels(accepted);
+        if (accepted.Count > 0) {
+            if (!accepted.SequenceEqual(fuels)) {
+                ApplyFuels(accepted);
+            }
+        }
+        else if (fuelSet is null) {
+            SetDefaultFuels();
+        }
+        else {
+            // The row gets the fuels of its set again when its building accepts them.
+            ApplyFuels(DataUtils.DefaultFuels(entity.target));
         }
     }
 

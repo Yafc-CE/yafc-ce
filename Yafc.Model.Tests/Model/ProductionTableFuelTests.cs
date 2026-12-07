@@ -205,8 +205,9 @@ public partial class ProductionTableFuelTests {
         Assert.False(row.warningFlags.HasFlag(WarningFlags.FuelWithTemperatureNotLinked));
     }
 
-    private static (ProductionTable table, ProjectPage page) CreatePage() {
-        Project project = LuaDependentTestHelper.GetProjectForLua();
+    private static (ProductionTable table, ProjectPage page) CreatePage() => CreatePage(LuaDependentTestHelper.GetProjectForLua());
+
+    private static (ProductionTable table, ProjectPage page) CreatePage(Project project) {
         ProjectPage page = new(project, typeof(ProductionTable));
         project.pages.Add(page);
 

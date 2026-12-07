@@ -719,16 +719,7 @@ goodsHaveNoProduction:;
             }
 
             if (gui.BuildButton(LSs.ProductionTableMassSetFuel) && gui.CloseDropdown()) {
-                SelectSingleObjectPanel.SelectWithQuality(Database.goods.all.Where(x => x.fuelValue > 0), new(LSs.ProductionTableMassSetFuel, DataUtils.FavoriteFuel), set => {
-                    DataUtils.FavoriteFuel.AddToFavorite(set.target, 10);
-                    DataUtils.RecordFuelSetUse([set.target], 10);
-
-                    foreach (var recipe in view.GetRecipesRecursive()) {
-                        if (recipe.entity != null && recipe.entity.target.energy.fuels.Contains(set.target)) {
-                            recipe.RecordUndo().SetFuels([set]);
-                        }
-                    }
-                });
+                view.MassSetFuel();
             }
 
             if (gui.BuildButton(LSs.ShoppingList) && gui.CloseDropdown()) {
@@ -978,25 +969,37 @@ goodsHaveNoProduction:;
     }
 
     /// <summary>
-    /// Builds the star that adds the fuels of the <paramref name="recipe"/>, as a set, to the favorites (or removes them).
+    /// Builds the star that adds the fuels of the <paramref name="recipe"/>, as a new set that the row burns, to the favorites, or removes the set
+    /// that the row burns. A favorite single fuel without a set (from the versions without sets of fuels) can also be removed.
     /// </summary>
     private static void BuildFavoriteFuels(ImGui gui, RecipeRow recipe) {
+        ProjectPreferences preferences = Project.current.preferences;
         Goods[] fuels = [.. recipe.fuels.Select(f => f.target)];
-        bool isFavorite = Project.current.preferences.IsFavoriteFuelSet(fuels);
+        FavoriteFuelSet? set = recipe.fuelSet;
+        bool isFavoriteFuel = set is null && fuels.Length == 1 && preferences.favorites.Contains(fuels[0]);
 
         using (gui.EnterRow(0.5f, RectAllocator.LeftRow)) {
-            gui.BuildIcon(isFavorite ? Icon.StarFull : Icon.StarEmpty);
-            gui.RemainingRow().BuildText(isFavorite ? LSs.Favorite : fuels.Length > 1 ? LSs.ProductionTableAddFuelSetToFavorites : LSs.ProductionTableAddFuelToFavorites);
+            gui.BuildIcon(set is not null || isFavoriteFuel ? Icon.StarFull : Icon.StarEmpty);
+            gui.RemainingRow().BuildText(set is not null ? LSs.ProductionTableFavoriteFuelSet.L(set.number) : isFavoriteFuel ? LSs.Favorite
+                : fuels.Length > 1 ? LSs.ProductionTableAddFuelSetToFavorites : LSs.ProductionTableAddFuelToFavorites);
         }
 
         if (gui.OnClick(gui.lastRect)) {
-            Project.current.preferences.ToggleFavoriteFuelSet(fuels);
+            if (set is not null) {
+                preferences.RemoveFavoriteFuelSet(set);
+            }
+            else if (isFavoriteFuel) {
+                preferences.ToggleFavorite(fuels[0]);
+            }
+            else {
+                recipe.RecordUndo().fuelSetId = preferences.AddFavoriteFuelSet(fuels).id;
+            }
         }
     }
 
     /// <summary>
-    /// Builds the favorite sets of fuels of which the building of the <paramref name="recipe"/> accepts at least two fuels. A click gives these
-    /// fuels to the row. (The list of fuels shows the favorite single fuels first.)
+    /// Builds the favorite sets of fuels of which the building of the <paramref name="recipe"/> accepts any fuel, with a checkmark at the set that
+    /// the row burns. A click makes the row burn the set.
     /// </summary>
     private static void BuildFavoriteFuelSets(ImGui gui, RecipeRow recipe, Goods[] accepted) {
         bool hasHeader = false;
@@ -1004,7 +1007,7 @@ goodsHaveNoProduction:;
         foreach (FavoriteFuelSet set in Project.current.preferences.favoriteFuelSets) {
             Goods[] fuels = [.. set.fuels.Where(accepted.Contains)];
 
-            if (fuels.Length < 2) {
+            if (fuels.Length == 0) {
                 continue;
             }
 
@@ -1013,17 +1016,98 @@ goodsHaveNoProduction:;
                 hasHeader = true;
             }
 
-            using (gui.EnterRow()) {
-                foreach (Goods fuel in fuels) {
-                    gui.BuildFactorioObjectIcon(fuel);
-                }
-            }
+            if (BuildFuelSetButton(gui, LSs.ProductionTableFuelSetNumber.L(set.number), fuels, SchemeColor.None, recipe.fuelSetId == set.id)
+                && gui.CloseDropdown()) {
 
-            if (gui.BuildButton(gui.lastRect, SchemeColor.None, SchemeColor.Grey) && gui.CloseDropdown()) {
-                recipe.RecordUndo().SetFuels(fuels.Select(f => f.With(Quality.Normal)));
+                recipe.RecordUndo().SetFuelSet(set);
                 DataUtils.RecordFuelSetUse(fuels);
             }
         }
+    }
+
+    /// <summary>
+    /// Opens the panel of Mass set fuel. The favorite sets of fuels selected above the list of fuels are replaced by the fuels selected in the list,
+    /// in all rows of the project that burn them. With no set selected, all rows of this sheet whose building accepts any of the selected fuels get
+    /// them; several fuels also become a new favorite set that the rows burn.
+    /// </summary>
+    private void MassSetFuel() {
+        ProjectPreferences preferences = Project.current.preferences;
+        HashSet<FavoriteFuelSet> selectedSets = [];
+        Dictionary<Guid, int> rowCounts = Project.current.GetAllRecipes().GroupBy(r => r.fuelSetId).ToDictionary(g => g.Key, g => g.Count());
+        QualitySelectOptions<Goods> options = new(LSs.ProductionTableMassSetFuel, DataUtils.FavoriteFuel, Multiple: true, SelectedQuality: Quality.Normal);
+        List<IObjectWithQuality<Goods>> selected = [];
+
+        SelectMultiObjectPanel.SelectWithQuality(Database.goods.all.Where(x => x.fuelValue > 0), options, selected.Add, () => {
+            if (selected.Count == 0) {
+                return;
+            }
+
+            List<Goods> fuels = [.. selected.Select(f => f.target).Distinct()];
+            DataUtils.RecordFuelSetUse(fuels, 10);
+
+            foreach (Goods fuel in fuels) {
+                DataUtils.FavoriteFuel.AddToFavorite(fuel, 10);
+            }
+
+            if (selectedSets.Count > 0) {
+                preferences.ReplaceFavoriteFuelSets(selectedSets, fuels);
+                return;
+            }
+
+            FavoriteFuelSet? newSet = fuels.Count > 1 ? preferences.AddFavoriteFuelSet(fuels) : null;
+
+            foreach (var recipe in GetRecipesRecursive()) {
+                if (recipe.entity is null || !recipe.entity.target.energy.fuels.Any(fuels.Contains)) {
+                    continue;
+                }
+
+                if (newSet is not null) {
+                    recipe.RecordUndo().SetFuelSet(newSet);
+                }
+                else {
+                    recipe.RecordUndo().SetFuels([selected[0]]);
+                }
+            }
+        }, gui => {
+            if (preferences.favoriteFuelSets.Count == 0) {
+                return;
+            }
+
+            gui.BuildText(LSs.ProductionTableMassSetFuelSets, Font.subheader);
+            gui.BuildText(LSs.ProductionTableMassSetFuelSetsHint, TextBlockDisplayStyle.WrappedText);
+
+            foreach (FavoriteFuelSet set in preferences.favoriteFuelSets) {
+                string text = LSs.ProductionTableFuelSetNumberAndRows.L(set.number, rowCounts.GetValueOrDefault(set.id));
+
+                if (BuildFuelSetButton(gui, text, set.fuels, selectedSets.Contains(set) ? SchemeColor.Primary : SchemeColor.None, false)) {
+                    if (!selectedSets.Add(set)) {
+                        _ = selectedSets.Remove(set);
+                    }
+                }
+            }
+
+            gui.AllocateSpacing();
+        });
+    }
+
+    /// <summary>
+    /// Builds a button with the <paramref name="text"/> and the icons of the <paramref name="fuels"/> of a favorite set of fuels, and a checkmark
+    /// if <paramref name="isChecked"/>.
+    /// </summary>
+    private static ButtonEvent BuildFuelSetButton(ImGui gui, string text, IEnumerable<Goods> fuels, SchemeColor background, bool isChecked) {
+        using (gui.EnterRow()) {
+            gui.BuildText(text);
+
+            foreach (Goods fuel in fuels) {
+                gui.BuildFactorioObjectIcon(fuel);
+            }
+        }
+
+        if (isChecked) {
+            gui.DrawCheckmark(SchemeColor.GreenIcon);
+        }
+
+        return gui.BuildButton(gui.lastRect, background, SchemeColor.Grey);
     }
 
     public static void BuildFavorites(ImGui imgui, FactorioObject? obj, LocalizableString0 prompt) {

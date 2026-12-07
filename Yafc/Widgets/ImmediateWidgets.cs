@@ -232,15 +232,21 @@ public static class ImmediateWidgets {
             }
 
             if (gui.isBuilding && (options.Checkmark?.Invoke(elem) ?? false)) {
-                gui.DrawIcon(Rect.Square(gui.lastRect.Right - 1f, gui.lastRect.Center.Y, 1.5f), Icon.Check, SchemeColor.GreenIcon);
+                gui.DrawCheckmark(SchemeColor.GreenIcon);
             }
             else if (gui.isBuilding && (options.YellowMark?.Invoke(elem) ?? false)) {
-                gui.DrawIcon(Rect.Square(gui.lastRect.Right - 1f, gui.lastRect.Center.Y, 1.5f), Icon.Check, SchemeColor.TagColorYellowIcon);
+                gui.DrawCheckmark(SchemeColor.TagColorYellowIcon);
             }
         }
 
         return selected != null;
     }
+
+    /// <summary>
+    /// Draws a checkmark at the right side of the last built element.
+    /// </summary>
+    public static void DrawCheckmark(this ImGui gui, SchemeColor color)
+        => gui.DrawIcon(Rect.Square(gui.lastRect.Right - 1f, gui.lastRect.Center.Y, 1.5f), Icon.Check, color);
 
     /// <param name="selectItem">An action to be called whenever an item is selected from the list, and for each selected item when the
     /// subsequent <see cref="SelectObjectPanel{TResult, TDisplay}"/> is confirmed.</param>

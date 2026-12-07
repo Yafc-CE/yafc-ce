@@ -59,6 +59,7 @@ public class SerializationTreeChangeDetection {
             [nameof(RecipeRow.entity)] = typeof(IObjectWithQuality<EntityCrafter>),
             [nameof(RecipeRow.fuel)] = typeof(IObjectWithQuality<Goods>),
             [nameof(RecipeRow.additionalFuels)] = typeof(List<IObjectWithQuality<Goods>>),
+            [nameof(RecipeRow.fuelSetId)] = typeof(Guid),
             [nameof(RecipeRow.fixedBuildings)] = typeof(float),
             [nameof(RecipeRow.fixedFuel)] = typeof(bool),
             [nameof(RecipeRow.fixedIngredient)] = typeof(IObjectWithQuality<Goods>),
@@ -112,6 +113,8 @@ public class SerializationTreeChangeDetection {
             [nameof(ProjectPreferences.showMilestoneOnInaccessible)] = typeof(bool),
         },
         [typeof(FavoriteFuelSet)] = new() {
+            [nameof(FavoriteFuelSet.id)] = typeof(Guid),
+            [nameof(FavoriteFuelSet.number)] = typeof(int),
             [nameof(FavoriteFuelSet.fuels)] = typeof(List<Goods>),
         },
         [typeof(ProjectModuleTemplate)] = new() {

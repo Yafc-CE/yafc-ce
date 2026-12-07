@@ -320,7 +320,7 @@ match:
                 recipeRow.fuel = fuel;
             }
             else {
-                recipeRow.SetFuels(DataUtils.DefaultFuels(recipeRow.entity.target));
+                recipeRow.SetDefaultFuels();
             }
         }
 

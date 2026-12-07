@@ -223,19 +223,22 @@ public static partial class DataUtils {
     }
 
     /// <summary>
-    /// Returns the fuels of a new recipe row with the <paramref name="entity"/>, limited to the fuels that it accepts: the newest favorite set of
-    /// fuels that has any of them, a favorite single fuel from the versions without sets of fuels, the set of fuels that the user selected most
+    /// Returns the newest favorite set of fuels that has any fuel that the <paramref name="entity"/> accepts, or <see langword="null"/>. A new
+    /// recipe row with the entity burns this set (see <see cref="RecipeRow.SetDefaultFuels"/>).
+    /// </summary>
+    public static FavoriteFuelSet? DefaultFuelSet(EntityCrafter entity) {
+        Goods[] accepted = entity.energy?.fuels ?? [];
+
+        return Project.current.preferences.favoriteFuelSets.Find(s => s.fuels.Any(accepted.Contains));
+    }
+
+    /// <summary>
+    /// Returns the fuels of a new recipe row with the <paramref name="entity"/> when it has no <see cref="DefaultFuelSet"/>, limited to the fuels
+    /// that the entity accepts: a favorite single fuel from the versions without sets of fuels, the set of fuels that the user selected most
     /// often in this session (the last one of equally often selected sets), or the first fuel in the order of <see cref="FavoriteFuel"/>.
     /// </summary>
     public static List<IObjectWithQuality<Goods>> DefaultFuels(EntityCrafter entity) {
         Goods[] accepted = entity.energy?.fuels ?? [];
-
-        foreach (FavoriteFuelSet set in Enumerable.Reverse(Project.current.preferences.favoriteFuelSets)) {
-            if (set.fuels.Where(accepted.Contains).ToList() is { Count: > 0 } fuels) {
-                return [.. fuels.Select(f => f.With(Quality.Normal))];
-            }
-        }
-
         Goods? best = accepted.AutoSelect(FavoriteFuel);
 
         if (best is not null && !Project.current.preferences.favorites.Contains(best)) {
