@@ -11,6 +11,12 @@ public partial class ProductionTable {
         => a == b || (a is ImplicitLink x && b is ImplicitLink y && x.goods == y.goods && x.owner == y.owner && x.DisplayLink == y.DisplayLink);
 
     /// <summary>
+    /// Returns the link of <paramref name="links"/>, from the current build of the sheet, that is the same link as <paramref name="link"/> from an
+    /// earlier build (see <see cref="SameLink"/>), or <see langword="null"/> if the sheet no longer has it.
+    /// </summary>
+    private static IProductionLink? FindSameLink(List<IProductionLink> links, IProductionLink link) => links.Find(l => SameLink(l, link));
+
+    /// <summary>
     /// An implicitly-created link, used to ensure synthetic recipes are properly connected to the rest of the production table.
     /// </summary>
     /// <param name="goods">The linked <see cref="IObjectWithQuality{T}"/>.</param>
