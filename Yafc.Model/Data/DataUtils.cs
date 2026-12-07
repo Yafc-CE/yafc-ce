@@ -200,6 +200,26 @@ public static partial class DataUtils {
         }
     }
 
+    /// <summary>
+    /// Returns the newest fuel set that has any fuel that the <paramref name="entity"/> accepts, or <see langword="null"/>. A new recipe row
+    /// with the entity burns this set (see <see cref="RecipeRow.SetDefaultFuels"/>).
+    /// </summary>
+    public static FuelSet? DefaultFuelSet(EntityCrafter entity) {
+        Goods[] accepted = entity.energy?.fuels ?? [];
+
+        return Project.current.preferences.fuelSets.Find(s => s.fuels.Any(accepted.Contains));
+    }
+
+    /// <summary>
+    /// Returns the fuel of a new recipe row with the <paramref name="entity"/> when it has no <see cref="DefaultFuelSet"/>: the first fuel that
+    /// the entity accepts in the order of <see cref="FavoriteFuel"/> (favorite fuels first), or no fuel if it accepts none.
+    /// </summary>
+    public static List<IObjectWithQuality<Goods>> DefaultFuels(EntityCrafter entity) {
+        Goods? best = entity.energy?.fuels.AutoSelect(FavoriteFuel);
+
+        return best is null ? [] : [best.With(Quality.Normal)];
+    }
+
     public static void SetupForProject(Project project) {
         FavoriteFuel = new FavoritesComparer<Goods>(project, FuelOrdering);
         FavoriteCrafter = new FavoritesComparer<EntityCrafter>(project, CrafterOrdering);

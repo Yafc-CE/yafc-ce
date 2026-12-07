@@ -116,17 +116,15 @@ public static class ImmediateWidgets {
         return false;
     }
 
+    /// <summary>
+    /// Returns the color of a button with the <paramref name="background"/> under the mouse, as for the buttons of Factorio objects.
+    /// </summary>
+    public static SchemeColor HoverColor(SchemeColor background) => background == SchemeColor.None ? SchemeColor.Grey : background + 1;
+
     public static Click BuildFactorioObjectButtonBackground(this ImGui gui, Rect rect, IFactorioObjectWrapper? obj,
         SchemeColor bgColor = SchemeColor.None, bool drawTransparent = false, ObjectTooltipOptions tooltipOptions = default) {
 
-        SchemeColor overColor;
-
-        if (bgColor == SchemeColor.None) {
-            overColor = SchemeColor.Grey;
-        }
-        else {
-            overColor = bgColor + 1;
-        }
+        SchemeColor overColor = HoverColor(bgColor);
 
         if (MainScreen.Instance.IsSameObjectHovered(gui, obj?.target)) {
             bgColor = overColor;

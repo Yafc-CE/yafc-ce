@@ -718,6 +718,10 @@ goodsHaveNoProduction:;
                 view.MassSetFuel();
             }
 
+            if (gui.BuildButton(LSs.ProductionTableManageFuelSets) && gui.CloseDropdown()) {
+                FuelSetsScreen.Show(null);
+            }
+
             if (gui.BuildButton(LSs.ShoppingList) && gui.CloseDropdown()) {
                 view.BuildShoppingList(null);
             }
@@ -1043,12 +1047,13 @@ goodsHaveNoProduction:;
             .SelectMany(e => e.recipes).OfType<Recipe>()
             .Distinct().OrderBy(e => e, DataUtils.DefaultRecipeOrdering)];
 
-        targetGui.ShowDropDown(rect, dropDownContent, new Padding(1f), 25f);
+        Padding padding = new(1f);
+        FuelMenu? fuelMenu = type == ProductDropdownType.Fuel && recipe != null ? new(targetGui, rect, padding, recipe) : null;
+
+        targetGui.ShowDropDown(rect, dropDownContent, padding, 25f);
 
         void dropDownContent(ImGui gui) {
-            if (type == ProductDropdownType.Fuel && recipe != null) {
-                BuildFuelMenu(gui, recipe);
-            }
+            fuelMenu?.Build(gui);
 
             if (variants != null) {
                 gui.BuildText(LSs.ProductionTableAcceptedFluids);
@@ -1333,6 +1338,8 @@ goodsHaveNoProduction:;
             if (goods is { target: Item item }) {
                 BuildBeltInserterInfo(gui, item, amount, recipe?.buildingCount ?? 0);
             }
+
+            fuelMenu?.MeasureMenu(gui);
         }
     }
 

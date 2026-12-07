@@ -249,6 +249,11 @@ public partial class Project : ModelObject {
 
     public ProjectPage? FindPage(Guid guid) => pagesByGuid.TryGetValue(guid, out var page) ? page : null;
 
+    /// <summary>
+    /// Returns the recipe rows of all production tables of the project.
+    /// </summary>
+    public IEnumerable<RecipeRow> GetAllRecipes() => pages.Select(p => p.content).OfType<ProductionTable>().SelectMany(t => t.GetAllRecipes());
+
     public void RemovePage(ProjectPage page) {
         page.MarkAsDeleted();
         _ = this.RecordUndo();
@@ -350,7 +355,7 @@ public class ProjectSettings(Project project) : ModelObject<Project>(project) {
 /// Project-wide values that don't require the solver to run again, such as display units and default belts.
 /// Values that do need this go in <see cref="ProjectSettings"/>.
 /// </summary>
-public class ProjectPreferences(Project owner) : ModelObject<Project>(owner) {
+public partial class ProjectPreferences(Project owner) : ModelObject<Project>(owner) {
     public int time { get; set; } = 1;
     public float itemUnit { get; set; }
     public float fluidUnit { get; set; }
@@ -359,6 +364,11 @@ public class ProjectPreferences(Project owner) : ModelObject<Project>(owner) {
     public int inserterCapacity { get; set; } = 1;
     public HashSet<FactorioObject> sourceResources { get; } = [];
     public HashSet<FactorioObject> favorites { get; } = [];
+    /// <summary>
+    /// The fuel sets, the newest first. A new recipe gets the first of them whose fuels its building accepts (see
+    /// <see cref="DataUtils.DefaultFuelSet"/>). The fuel of a set with a single fuel is also in <see cref="favorites"/>.
+    /// </summary>
+    public List<FuelSet> fuelSets { get; } = [];
     /// <summary> Target technology for cost analysis - required item counts are estimated for researching this. If null, the is to research all finite technologies. </summary>
     public Technology? targetTechnology { get; set; }
     /// <summary>
