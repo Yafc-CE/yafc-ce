@@ -163,6 +163,17 @@ public static class RenderingUtils {
         Set(SchemeColor.TagColorBlueIcon, ColorFromHex(0x2196f3));         // Bright blue for icons
         Set(SchemeColor.TagColorBlueIconAlt, ColorFromHex(0x1976d2));      // Darker blue for icons
 
+        // Banners (text: BackgroundText on the light ones, PureForeground on the strong ones)
+        Set(SchemeColor.BannerRed, ColorFromHex(0xffcccc));
+        Set(SchemeColor.BannerOrange, ColorFromHex(0xffd8a0));
+        Set(SchemeColor.BannerGreen, ColorFromHex(0xbfe8bf));
+        Set(SchemeColor.BannerGreenStrong, ColorFromHex(0x6abf69));
+        Set(SchemeColor.BannerOrangeStrong, ColorFromHex(0xff9800));
+        Set(SchemeColor.BannerYellow, ColorFromHex(0xfff0a0));
+        Set(SchemeColor.BannerYellowStrong, ColorFromHex(0xd4b000));
+        Set(SchemeColor.BannerGrey, ColorFromHex(0xc4c4c4));
+        Set(SchemeColor.BannerGreyStrong, ColorFromHex(0x8a8a8a));
+
         return colors;
     }
 
@@ -286,6 +297,17 @@ public static class RenderingUtils {
         Set(SchemeColor.TagColorBlueTextFaint, ColorFromHex(0x0));
         Set(SchemeColor.TagColorBlueIcon, ColorFromHex(0x42a5f5));         // Bright blue for dark mode icons
         Set(SchemeColor.TagColorBlueIconAlt, ColorFromHex(0x2196f3));      // Lighter blue for dark mode icons
+
+        // Banners (text: BackgroundText on the light ones, PureForeground on the strong ones)
+        Set(SchemeColor.BannerRed, ColorFromHex(0x5e2020));
+        Set(SchemeColor.BannerOrange, ColorFromHex(0x5e3c12));
+        Set(SchemeColor.BannerGreen, ColorFromHex(0x2a5232));
+        Set(SchemeColor.BannerGreenStrong, ColorFromHex(0x2e7d32));
+        Set(SchemeColor.BannerOrangeStrong, ColorFromHex(0xa85a00));
+        Set(SchemeColor.BannerYellow, ColorFromHex(0x544a16));
+        Set(SchemeColor.BannerYellowStrong, ColorFromHex(0x8c7600));
+        Set(SchemeColor.BannerGrey, ColorFromHex(0x484848));
+        Set(SchemeColor.BannerGreyStrong, ColorFromHex(0x6a6a6a));
 
         return colors;
     }
