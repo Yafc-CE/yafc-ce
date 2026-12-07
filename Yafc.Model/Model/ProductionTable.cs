@@ -316,9 +316,12 @@ match:
         recipeRow.entity = (selectedFuelCrafter ?? spentFuelRecipeCrafter ?? recipe.target.crafters.AutoSelect(DataUtils.FavoriteCrafter)).With(Quality.Normal);
 
         if (recipeRow.entity != null) {
-            recipeRow.fuel = GetSelectedFuel(selectedFuel, recipeRow)
-                ?? GetFuelForSpentFuel(spentFuel, recipeRow)
-                ?? recipeRow.entity.target.energy?.fuels.AutoSelect(DataUtils.FavoriteFuel).With(Quality.Normal);
+            if ((GetSelectedFuel(selectedFuel, recipeRow) ?? GetFuelForSpentFuel(spentFuel, recipeRow)) is IObjectWithQuality<Goods> fuel) {
+                recipeRow.fuel = fuel;
+            }
+            else {
+                recipeRow.SetFuels(DataUtils.DefaultFuels(recipeRow.entity.target));
+            }
         }
 
         foreach (RecipeRowIngredient ingredient in recipeRow.Ingredients) {

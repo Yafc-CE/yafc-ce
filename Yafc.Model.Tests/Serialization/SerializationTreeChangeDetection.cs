@@ -105,10 +105,14 @@ public class SerializationTreeChangeDetection {
             [nameof(ProjectPreferences.inserterCapacity)] = typeof(int),
             [nameof(ProjectPreferences.sourceResources)] = typeof(HashSet<FactorioObject>),
             [nameof(ProjectPreferences.favorites)] = typeof(HashSet<FactorioObject>),
+            [nameof(ProjectPreferences.favoriteFuelSets)] = typeof(List<FavoriteFuelSet>),
             [nameof(ProjectPreferences.targetTechnology)] = typeof(Technology),
             [nameof(ProjectPreferences.iconScale)] = typeof(float),
             [nameof(ProjectPreferences.maxMilestonesPerTooltipLine)] = typeof(int),
             [nameof(ProjectPreferences.showMilestoneOnInaccessible)] = typeof(bool),
+        },
+        [typeof(FavoriteFuelSet)] = new() {
+            [nameof(FavoriteFuelSet.fuels)] = typeof(List<Goods>),
         },
         [typeof(ProjectModuleTemplate)] = new() {
             [nameof(ProjectModuleTemplate.template)] = typeof(ModuleTemplate),

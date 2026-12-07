@@ -170,8 +170,8 @@ public static class BlueprintUtilities {
                 entity.recipe_quality = recipe.recipe.quality.name;
             }
 
-            if (includeFuel && recipe.fuel is not null && !recipe.fuel.target.isPower) {
-                entity.SetFuel(recipe.fuel.target.name, recipe.fuel.quality.name);
+            if (includeFuel && recipe.blueprintFuel is IObjectWithQuality<Goods> fuel) {
+                entity.SetFuel(fuel.target.name, fuel.quality.name);
             }
 
             var modules = recipe.usedModules.modules;

@@ -359,6 +359,11 @@ public class ProjectPreferences(Project owner) : ModelObject<Project>(owner) {
     public int inserterCapacity { get; set; } = 1;
     public HashSet<FactorioObject> sourceResources { get; } = [];
     public HashSet<FactorioObject> favorites { get; } = [];
+    /// <summary>
+    /// The favorite sets of fuels, the oldest first. A new recipe gets the newest of them whose fuels its building accepts (see
+    /// <see cref="DataUtils.DefaultFuels"/>). A favorite single fuel is also in <see cref="favorites"/>.
+    /// </summary>
+    public List<FavoriteFuelSet> favoriteFuelSets { get; } = [];
     /// <summary> Target technology for cost analysis - required item counts are estimated for researching this. If null, the is to research all finite technologies. </summary>
     public Technology? targetTechnology { get; set; }
     /// <summary>
@@ -429,6 +434,51 @@ public class ProjectPreferences(Project owner) : ModelObject<Project>(owner) {
             _ = favorites.Add(obj);
         }
     }
+
+    /// <summary>
+    /// Returns <see langword="true"/> if the <paramref name="fuels"/>, in any order, are a favorite set of fuels. A single fuel is also favorite
+    /// if it is in <see cref="favorites"/>, as in the versions without sets of fuels.
+    /// </summary>
+    public bool IsFavoriteFuelSet(IReadOnlyCollection<Goods> fuels)
+        => FindFavoriteFuelSet(fuels) is not null || (fuels.Count == 1 && favorites.Contains(fuels.First()));
+
+    /// <summary>
+    /// Adds the <paramref name="fuels"/> as the newest favorite set of fuels, or removes them if they are a favorite set already.
+    /// </summary>
+    public void ToggleFavoriteFuelSet(IReadOnlyCollection<Goods> fuels) {
+        _ = this.RecordUndo(true);
+
+        if (IsFavoriteFuelSet(fuels)) {
+            _ = favoriteFuelSets.Remove(FindFavoriteFuelSet(fuels)!); // null-forgiving: removing null from a non-null collection is a no-op.
+
+            if (fuels.Count == 1) {
+                _ = favorites.Remove(fuels.First());
+            }
+        }
+        else {
+            FavoriteFuelSet set = new(this);
+            set.fuels.AddRange(fuels);
+            favoriteFuelSets.Add(set);
+
+            if (fuels.Count == 1) {
+                // A favorite single fuel also comes first in the lists of fuels, like before the sets of fuels.
+                _ = favorites.Add(fuels.First());
+            }
+        }
+    }
+
+    private FavoriteFuelSet? FindFavoriteFuelSet(IReadOnlyCollection<Goods> fuels)
+        => favoriteFuelSets.Find(s => s.fuels.Count == fuels.Count && s.fuels.All(fuels.Contains));
+}
+
+/// <summary>
+/// A set of fuels that the user marked as favorite in the fuel menu of a recipe (see <see cref="ProjectPreferences.favoriteFuelSets"/>).
+/// </summary>
+public class FavoriteFuelSet(ProjectPreferences owner) : ModelObject<ProjectPreferences>(owner) {
+    /// <summary>
+    /// The fuels of the set, in the order that recipe rows get them.
+    /// </summary>
+    public List<Goods> fuels { get; } = [];
 }
 
 [Flags]

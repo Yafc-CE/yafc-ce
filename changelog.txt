@@ -36,6 +36,8 @@ Date:
         - Add Global Preferences, a new screen with all the non-project-specific preferences. This can be accessed from both the Welcome Screen and main menu.
         - Update the Preferences screen to now show *only* project specific settings and rename to Project Preferences.
         - Update the font selection to now only show .ttf and .otf files.
+        - Add several fuels to one recipe with Ctrl+click in the fuel menu. The solver chooses how much of each to burn; at equal cost, it prefers the fuels supplied in the sheet, then the earlier ones.
+        - Save the fuels of a recipe as a favorite fuel set with the star in the fuel menu. New recipes get the newest set that their building accepts.
     Fixes:
         - Support prototype-stage JSON and string exports in mods. YAFC suppresses script-output file writes while continuing to load the mod.
         - Cost analysis: mining recipes in Factorio 2.0 were always penalized as if the resource was extremely rare. Mined resources are now considerably cheaper.

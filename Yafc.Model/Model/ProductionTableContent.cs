@@ -428,18 +428,18 @@ public sealed class RecipeRow : ModelObject<ProductionTable>, IGroupedElement<Pr
     }
 
     /// <summary>
-    /// Removes the fuels that the <see cref="entity"/> does not accept. If none remains, selects its default fuel. The caller records the undo.
+    /// Removes the fuels that the <see cref="entity"/> does not accept. If none remains, selects its default fuels
+    /// (<see cref="DataUtils.DefaultFuels"/>). The caller records the undo.
     /// </summary>
     public void KeepAcceptedFuels() {
         if (entity is null) {
             return;
         }
 
-        EntityEnergy energy = entity.target.energy;
-        List<IObjectWithQuality<Goods>> accepted = [.. fuels.Where(f => energy.fuels.Contains(f.target))];
+        List<IObjectWithQuality<Goods>> accepted = [.. fuels.Where(f => entity.target.energy.fuels.Contains(f.target))];
 
-        if (accepted.Count == 0 && energy.fuels.AutoSelect(DataUtils.FavoriteFuel) is Goods defaultFuel) {
-            accepted.Add(defaultFuel.With(Quality.Normal));
+        if (accepted.Count == 0) {
+            accepted = DataUtils.DefaultFuels(entity.target);
         }
 
         if (!accepted.SequenceEqual(fuels)) {
@@ -469,6 +469,12 @@ public sealed class RecipeRow : ModelObject<ProductionTable>, IGroupedElement<Pr
     /// </summary>
     public bool CanFixProduct(IObjectWithQuality<Goods> goods)
         => !hasSeveralFuels || goods == Database.itemOutput || (recipe?.target.products.Any(p => p.goods.With(recipe.quality) == goods) ?? false);
+
+    /// <summary>
+    /// The fuel that blueprints request for the buildings of this row, or <see langword="null"/>. A row with several fuels may get any of them,
+    /// so it requests none.
+    /// </summary>
+    public IObjectWithQuality<Goods>? blueprintFuel => fuel is null || fuel.target.isPower || hasSeveralFuels ? null : fuel;
 
     internal RecipeLinks links { get; set; }
     /// <summary>
@@ -590,6 +596,18 @@ public sealed class RecipeRow : ModelObject<ProductionTable>, IGroupedElement<Pr
 
                 return new RecipeRowIngredient(f, (float)(conversion?.fuelPerSecond ?? 0), conversion?.fuelLink, (f.target as Fluid)?.variants?.ToArray());
             });
+        }
+    }
+
+    /// <summary>
+    /// The entries of <see cref="FuelsInformation"/> of the fuels that this row burns, or the first entry if it burns none.
+    /// </summary>
+    public IReadOnlyList<RecipeRowIngredient> BurnedFuelsInformation {
+        get {
+            List<RecipeRowIngredient> all = [.. FuelsInformation];
+            List<RecipeRowIngredient> burned = [.. all.Where(f => f.Amount > 0)];
+
+            return burned.Count > 0 ? burned : all[..1];
         }
     }
     public IEnumerable<RecipeRowIngredient> Ingredients {

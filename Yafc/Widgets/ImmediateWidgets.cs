@@ -166,8 +166,9 @@ public static class ImmediateWidgets {
         return gui.BuildFactorioObjectButtonBackground(gui.lastRect, obj, displayStyle.BackgroundColor, displayStyle.DrawTransparent, tooltipOptions);
     }
 
+    /// <param name="rightMargin">The width to leave empty at the right side of the button, for example for a checkmark.</param>
     public static Click BuildFactorioObjectButtonWithText(this ImGui gui, IFactorioObjectWrapper? obj, string? extraText = null,
-        IconDisplayStyle? iconDisplayStyle = null, float indent = 0f, ObjectTooltipOptions tooltipOptions = default) {
+        IconDisplayStyle? iconDisplayStyle = null, float indent = 0f, ObjectTooltipOptions tooltipOptions = default, float rightMargin = 0f) {
 
         iconDisplayStyle ??= IconDisplayStyle.Default;
         using (gui.EnterRow()) {
@@ -183,6 +184,11 @@ public static class ImmediateWidgets {
 
             if (Project.current.preferences.favorites.Contains(obj!)) { // null-forgiving: non-nullable collections are happy to report they don't contain null values.
                 gui.BuildIcon(Icon.StarFull, 1f);
+            }
+
+            if (rightMargin > 0) {
+                gui.allocator = RectAllocator.RightRow;
+                _ = gui.AllocateRect(rightMargin, 0);
             }
 
             if (extraText != null) {
@@ -215,11 +221,13 @@ public static class ImmediateWidgets {
         }
 
         selected = null;
+        // Leave room for the checkmark, so that it does not cover the text.
+        float markWidth = options.Checkmark is null && options.YellowMark is null ? 0f : 1.5f;
 
         foreach (T elem in sortedList.Take(options.MaxCount)) {
             string? extraText = options.ExtraText?.Invoke(elem);
 
-            if (gui.BuildFactorioObjectButtonWithText(elem, extraText) == Click.Left) {
+            if (gui.BuildFactorioObjectButtonWithText(elem, extraText, rightMargin: markWidth) == Click.Left) {
                 selected = elem;
             }
 
