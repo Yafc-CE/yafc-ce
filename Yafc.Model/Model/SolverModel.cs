@@ -105,6 +105,12 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
     /// </summary>
     public double[] rowMax { get; } = new double[links.Count];
     /// <summary>
+    /// For each row, an imbalance that the solve allows beyond <see cref="rowMin"/> and <see cref="rowMax"/>: a positive value raises the upper
+    /// bound (a surplus), a negative value lowers the lower bound (a shortage). Used to show an unbalanced scenario of the range analysis
+    /// (<see cref="ChestScenario.solveImbalances"/>); the analysis itself ignores it.
+    /// </summary>
+    public double[] rowAllowedImbalance { get; } = new double[links.Count];
+    /// <summary>
     /// The entries of the constraint matrix, with one entry for each row and column, in the order in which <see cref="AddCoefficient"/> first
     /// received the row and column. An entry can be 0, if the amounts for its row and column cancel each other.
     /// </summary>
@@ -149,7 +155,8 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
         Constraint[] constraints = new Constraint[links.Count];
 
         for (int i = 0; i < constraints.Length; i++) {
-            constraints[i] = solver.MakeConstraint(rowMin[i], rowMax[i], rowNames[i]);
+            double allowed = rowAllowedImbalance[i];
+            constraints[i] = solver.MakeConstraint(rowMin[i] + Math.Min(allowed, 0), rowMax[i] + Math.Max(allowed, 0), rowNames[i]);
         }
 
         foreach (var (row, column, amount) in coefficients) {
