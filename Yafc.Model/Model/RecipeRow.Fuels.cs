@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace Yafc.Model;
 
-// Several fuels of a recipe row.
+// Several fuels and fuel sets of a recipe row.
 public sealed partial class RecipeRow {
     /// <summary>
     /// The fuels that this row can burn in addition to <see cref="fuel"/>. The solver chooses how much of each fuel the row burns.
@@ -24,10 +24,74 @@ public sealed partial class RecipeRow {
     public bool hasSeveralFuels => fuel is not null && additionalFuels.Count > 0;
 
     /// <summary>
+    /// The <see cref="FuelSet.id"/> of the fuel set (fuel bus) that this row burns, or <see cref="Guid.Empty"/>. The row burns the fuels of the
+    /// set that its building accepts. <see cref="SetFuels"/> clears it.
+    /// </summary>
+    public Guid fuelSetId { get; set; }
+
+    /// <summary>
+    /// The fuel set that this row burns, or <see langword="null"/> if it burns none, or the set is not in this project.
+    /// </summary>
+    [SkipSerialization]
+    public FuelSet? fuelSet => (GetRoot() as Project)?.preferences.FindFuelSet(fuelSetId);
+
+    /// <summary>
+    /// <see langword="true"/> if the <see cref="entity"/> accepts none of the fuels of the <see cref="fuelSet"/>, so this row burns other fuels.
+    /// <see langword="false"/> for an entity without a choice of fuels, such as an electric one; the set then waits for another entity.
+    /// </summary>
+    internal bool hasUnacceptedFuelSet
+        => entity?.target.energy is { fuels.Length: > 1 } && fuelSet is FuelSet set && !set.fuels.Any(AcceptsFuel);
+
+    protected internal override void AfterDeserialize() {
+        base.AfterDeserialize();
+
+        // The first fuel can be missing, for example because its mod was removed. The row then burns the others. Loading has already left
+        // the missing ones out of additionalFuels.
+        if (fuel is null && additionalFuels.Count > 0) {
+            fuel = additionalFuels[0];
+            additionalFuels.RemoveAt(0);
+        }
+    }
+
+    /// <summary>
     /// Sets the fuels of this row: the first one becomes the <see cref="fuel"/>, the others the <see cref="additionalFuels"/>. Duplicates are
-    /// ignored. The caller records the undo.
+    /// ignored. The row stops burning its <see cref="fuelSet"/>. The caller records the undo.
     /// </summary>
     public void SetFuels(IEnumerable<IObjectWithQuality<Goods>> newFuels) {
+        fuelSetId = Guid.Empty;
+        ApplyFuels(newFuels);
+    }
+
+    /// <summary>
+    /// Makes this row burn the fuel <paramref name="set"/>: the fuels of the set that the <see cref="entity"/> accepts. If it accepts none of
+    /// them, the row keeps its fuels. The caller records the undo.
+    /// </summary>
+    public void SetFuelSet(FuelSet set) {
+        fuelSetId = set.id;
+
+        if (AcceptedFuels(set.fuels) is { Count: > 0 } fuels) {
+            ApplyFuels(fuels);
+        }
+    }
+
+    /// <summary>
+    /// Gives this row the default fuels of its <see cref="entity"/>: the <see cref="DataUtils.DefaultFuelSet"/>, or else the
+    /// <see cref="DataUtils.DefaultFuels"/>. The caller records the undo.
+    /// </summary>
+    public void SetDefaultFuels() {
+        if (entity is null) {
+            return;
+        }
+
+        if (DataUtils.DefaultFuelSet(entity.target) is FuelSet set) {
+            SetFuelSet(set);
+        }
+        else {
+            SetFuels(DataUtils.DefaultFuels(entity.target));
+        }
+    }
+
+    private void ApplyFuels(IEnumerable<IObjectWithQuality<Goods>> newFuels) {
         List<IObjectWithQuality<Goods>> list = [.. newFuels.Distinct()];
 
         // The order matters: while additionalFuels is not empty, setting the fuel keeps the fixed building count.
@@ -49,34 +113,49 @@ public sealed partial class RecipeRow {
     /// </summary>
     public bool AcceptsFuel(Goods fuel) => entity?.target.energy.fuels.Contains(fuel) ?? false;
 
+    private List<IObjectWithQuality<Goods>> AcceptedFuels(IEnumerable<Goods> candidates)
+        => [.. candidates.Where(AcceptsFuel).Select(f => f.With(Quality.Normal))];
+
     /// <summary>
-    /// Removes the fuels that the <see cref="entity"/> does not accept. If none remains, selects its default fuel. The caller records the undo.
+    /// Removes the fuels that the <see cref="entity"/> does not accept; a row that burns a <see cref="fuelSet"/> gets the fuels of the set that the
+    /// entity accepts. If none remains, selects its default fuels (<see cref="SetDefaultFuels"/>); a row that burns a set keeps it. The caller
+    /// records the undo.
     /// </summary>
     public void UpdateFuelsForEntity() {
         if (entity is null) {
             return;
         }
 
-        EntityEnergy energy = entity.target.energy;
-        List<IObjectWithQuality<Goods>> accepted = [.. fuels.Where(f => energy.fuels.Contains(f.target))];
+        List<IObjectWithQuality<Goods>> acceptedFuels = fuelSet is FuelSet set ? AcceptedFuels(set.fuels) : [];
 
-        if (accepted.Count == 0 && energy.fuels.AutoSelect(DataUtils.FavoriteFuel) is Goods defaultFuel) {
-            accepted.Add(defaultFuel.With(Quality.Normal));
+        if (acceptedFuels.Count == 0) {
+            acceptedFuels = [.. fuels.Where(f => AcceptsFuel(f.target))];
         }
 
-        if (!accepted.SequenceEqual(fuels)) {
-            SetFuels(accepted);
+        if (acceptedFuels.Count > 0) {
+            if (!acceptedFuels.SequenceEqual(fuels)) {
+                ApplyFuels(acceptedFuels);
+            }
+        }
+        else if (fuelSet is null) {
+            SetDefaultFuels();
+        }
+        else {
+            // The row gets the fuels of its set again when its building accepts them.
+            ApplyFuels(DataUtils.DefaultFuels(entity.target));
         }
     }
 
     /// <summary>
-    /// Adds the <paramref name="newFuel"/> to the fuels of this row, or removes it if the row already has it and it is not its only fuel. The
-    /// caller records the undo.
+    /// Adds the <paramref name="newFuel"/> to the fuels of this row, or removes it if the row already has it, of any quality, and it is not its
+    /// only fuel. A row that burns a <see cref="fuelSet"/> stops burning it and gets only the <paramref name="newFuel"/>. The caller records the
+    /// undo.
     /// </summary>
     public void ToggleFuel(IObjectWithQuality<Goods> newFuel) {
-        List<IObjectWithQuality<Goods>> list = [.. fuels];
+        // The fuel menu does not mark the fuels of a set as selected.
+        List<IObjectWithQuality<Goods>> list = fuelSet is null ? [.. fuels] : [];
 
-        if (!list.Remove(newFuel)) {
+        if (list.RemoveAll(f => f.target == newFuel.target) == 0) {
             list.Add(newFuel);
         }
 

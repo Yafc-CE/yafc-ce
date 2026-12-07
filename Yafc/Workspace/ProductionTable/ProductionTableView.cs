@@ -19,6 +19,7 @@ public partial class ProductionTableView : ProjectPageView<ProductionTable> {
     // The size of the elements in the grids of goods.
     private const float ElementWidth = 3f;
     private const float ElementSpacing = 1f;
+    private const float GoodsDropdownWidth = 25f;
 
     /// <summary>
     /// Setting a building or fuel for all recipes counts as this many more uses of it in the order of the selection lists, no
@@ -104,7 +105,10 @@ public partial class ProductionTableView : ProjectPageView<ProductionTable> {
                     });
                 }
                 else if (evt == ButtonEvent.Click) {
-                    if (row.warningFlags.HasFlag(WarningFlags.ReactorsNeighborsFromPrefs)) {
+                    if (row.warningFlags.HasFlag(WarningFlags.FuelSetNotAccepted)) {
+                        FuelSetsScreen.Show(row.fuelSet);
+                    }
+                    else if (row.warningFlags.HasFlag(WarningFlags.ReactorsNeighborsFromPrefs)) {
                         PreferencesScreen.ShowGeneral();
                     }
                     else if (row.warningFlags.HasFlag(WarningFlags.UselessQuality)) {
@@ -1058,11 +1062,11 @@ goodsHaveNoProduction:;
             .SelectMany(e => e.recipes).OfType<Recipe>()
             .Distinct().OrderBy(e => e, DataUtils.DefaultRecipeOrdering)];
 
-        targetGui.ShowDropDown(rect, dropDownContent, new Padding(1f), 25f);
+        targetGui.ShowDropDown(rect, dropDownContent, new Padding(1f), GoodsDropdownWidth);
 
         void dropDownContent(ImGui gui) {
             if (type == ProductDropdownType.Fuel && recipe != null) {
-                BuildFuelMenu(gui, recipe);
+                BuildFuelMenu(gui, targetGui, rect, recipe);
             }
 
             if (variants != null) {
@@ -2164,6 +2168,7 @@ goodsHaveNoProduction:;
         {WarningFlags.ExcessProductivity, LSs.WarningDescriptionExcessProductivityBonus},
         {WarningFlags.RecipeNotAllowed, LSs.WarningDescriptionRecipeNotAllowed},
         {WarningFlags.EntityNotAllowed, LSs.WarningDescriptionEntityNotAllowed},
+        {WarningFlags.FuelSetNotAccepted, LSs.WarningDescriptionFuelSetNotAccepted},
 
         {WarningFlags.EntityNotSpecified, LSs.WarningDescriptionEntityNotSpecified},
         {WarningFlags.FuelNotSpecified, LSs.WarningDescriptionFuelNotSpecified},

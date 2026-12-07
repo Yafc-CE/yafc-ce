@@ -1,5 +1,8 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using Xunit;
 using Yafc.Blueprints;
@@ -262,6 +265,19 @@ public partial class ProductionTableFuelTests {
         Assert.Equal([Goods("canister")], row.fuels);
     }
 
+    // The fuel menu toggles fuels of normal quality, and "Set fuel for all recipes" can select other qualities.
+    [Fact]
+    public void ToggleFuel_FuelOfAnotherQuality_IsRemovedAndTheOthersKeepTheirQuality() {
+        (ProductionTable table, _) = CreatePage();
+        RecipeRow row = AddSmelter(table, "coal");
+        Quality uncommon = Database.qualities.all.Single(q => q.name == "uncommon");
+        row.SetFuels([Goods("coal").target.With(uncommon), Goods("wood").target.With(uncommon)]);
+
+        row.ToggleFuel(Goods("coal"));
+
+        Assert.Equal([Goods("wood").target.With(uncommon)], row.fuels);
+    }
+
     [Fact]
     public void SetFuels_RowWithFixedFuel_KeepsItsBuildingCount() {
         (ProductionTable table, _) = CreatePage();
@@ -317,20 +333,342 @@ public partial class ProductionTableFuelTests {
         Assert.Equal(row.fuels, copy!.fuels);
     }
 
+    [Fact]
+    public void SetDefaultFuels_FuelSets_GiveARowTheFirstSetThatTheBuildingAccepts() {
+        (ProductionTable table, _) = CreatePage();
+        ProjectPreferences preferences = Project.current.preferences;
+        _ = preferences.AddFuelSet([Goods("gas").target]);
+        FuelSet set = preferences.AddFuelSet([Goods("coal").target, Goods("canister").target]);
+        FuelSet wood = preferences.AddFuelSet([Goods("wood").target]);
+
+        RecipeRow row = AddSmelterWithDefaultFuels(table);
+
+        Assert.Equal([Goods("coal"), Goods("canister")], row.fuels);
+        Assert.Same(set, row.fuelSet);
+        // An electric building accepts none of the fuels of the sets.
+        Assert.Null(DataUtils.DefaultFuelSet(Crafter("assembling-machine-e1")));
+
+        preferences.RemoveFuelSet(set);
+
+        Assert.Null(row.fuelSet);
+        Assert.Same(wood, DataUtils.DefaultFuelSet(Crafter("assembling-machine-f1")));
+    }
+
+    [Fact]
+    public void SetDefaultFuels_FavoriteFuel_HasPriorityOverTheSets() {
+        (ProductionTable table, _) = CreatePage();
+        ProjectPreferences preferences = Project.current.preferences;
+        FuelSet set = preferences.AddFuelSet([Goods("coal").target, Goods("canister").target]);
+        preferences.ToggleFavorite(Goods("gas").target); // The smelter does not accept it.
+
+        Assert.Same(set, AddSmelterWithDefaultFuels(table).fuelSet);
+
+        preferences.ToggleFavorite(Goods("wood").target);
+        RecipeRow row = AddSmelterWithDefaultFuels(table);
+
+        Assert.Null(row.fuelSet);
+        Assert.Equal([Goods("wood")], row.fuels);
+    }
+
+    [Fact]
+    public void AddFuelSet_SameFuels_AddsAnotherSet() {
+        _ = CreatePage();
+        ProjectPreferences preferences = Project.current.preferences;
+
+        FuelSet first = preferences.AddFuelSet([Goods("coal").target]);
+        FuelSet second = preferences.AddFuelSet([Goods("coal").target]);
+
+        Assert.Equal(2, preferences.fuelSets.Count);
+        Assert.NotEqual(first.id, second.id);
+        Assert.NotEqual(first.number, second.number);
+    }
+
+    [Fact]
+    public void RemoveFuelSet_SingleFavoriteFuel_StaysFavorite() {
+        _ = CreatePage();
+        ProjectPreferences preferences = Project.current.preferences;
+        preferences.ToggleFavorite(Goods("wood").target);
+        FuelSet set = preferences.AddFuelSet([Goods("wood").target]);
+
+        preferences.RemoveFuelSet(set);
+
+        Assert.Empty(preferences.fuelSets);
+        Assert.Contains(Goods("wood").target, preferences.favorites);
+        Assert.Equal([Goods("wood")], DataUtils.DefaultFuels(Crafter("assembling-machine-f1")));
+    }
+
+    [Fact]
+    public void SetFuelSetFuels_GivesTheFuelsToTheRowsOfTheSetInAllSheetsAndOnlyToThem() {
+        (ProductionTable table, _) = CreatePage();
+        (ProductionTable otherTable, _) = CreatePage(Project.current);
+        ProjectPreferences preferences = Project.current.preferences;
+        FuelSet bus = preferences.AddFuelSet([Goods("coal").target]);
+        FuelSet sameFuels = preferences.AddFuelSet([Goods("coal").target]);
+        RecipeRow busRow = AddSmelterWithFuelSet(table, bus);
+        RecipeRow otherSheetBusRow = AddSmelterWithFuelSet(otherTable, bus);
+        RecipeRow sameFuelsRow = AddSmelterWithFuelSet(table, sameFuels);
+        RecipeRow noSetRow = AddSmelter(table, "coal");
+        int number = bus.number;
+
+        preferences.SetFuelSetFuels(bus, [Goods("wood").target, Goods("canister").target]);
+
+        Assert.Equal([bus, sameFuels], preferences.fuelSets);
+        Assert.Equal(number, bus.number);
+        Assert.Equal([Goods("wood").target, Goods("canister").target], bus.fuels);
+
+        foreach (RecipeRow row in new[] { busRow, otherSheetBusRow }) {
+            Assert.Same(bus, row.fuelSet);
+            Assert.Equal([Goods("wood"), Goods("canister")], row.fuels);
+        }
+
+        Assert.Same(sameFuels, sameFuelsRow.fuelSet);
+        Assert.Equal([Goods("coal")], sameFuelsRow.fuels);
+        Assert.Null(noSetRow.fuelSet);
+        Assert.Equal([Goods("coal")], noSetRow.fuels);
+    }
+
+    [Fact]
+    public void Undo_SetFuelSetFuels_RestoresTheSetAndItsRows() {
+        (ProductionTable table, _) = CreatePage();
+        Project project = Project.current;
+        FuelSet set = project.preferences.AddFuelSet([Goods("coal").target]);
+        RecipeRow row = AddSmelterWithFuelSet(table, set);
+        project.undo.FlushPendingChanges();
+
+        project.preferences.SetFuelSetFuels(set, [Goods("wood").target, Goods("canister").target]);
+        project.undo.FlushPendingChanges();
+        project.undo.PerformUndo();
+
+        Assert.Equal([Goods("coal").target], project.preferences.fuelSets.Single().fuels);
+        Assert.Equal([Goods("coal")], row.fuels);
+    }
+
     // The fluid-burning row accepts only the gas, and the electric row none of the fuels.
     [Fact]
-    public void SetFuelsOfAllRows_GivesEachRowTheFuelsThatItAccepts() {
+    public void SetFuelsOfAllRows_GivesEachRowTheFuelsThatItAcceptsWithoutASet() {
         (ProductionTable table, _) = CreatePage();
-        RecipeRow smelter = AddSmelter(table, "fuel");
+        FuelSet set = Project.current.preferences.AddFuelSet([Goods("coal").target]);
+        RecipeRow smelter = AddSmelterWithFuelSet(table, set);
         RecipeRow fluidRow = AddRow(table, "smelt", "oil", "assembling-machine-g1");
         RecipeRow electricRow = AddRow(table, "smelt", null, "assembling-machine-e1");
         IObjectWithQuality<Goods>[] electricFuels = [.. electricRow.fuels];
 
         table.SetFuelsOfAllRows([Goods("wood"), Goods("gas"), Goods("coal")]);
 
+        Assert.Null(smelter.fuelSet);
         Assert.Equal([Goods("wood"), Goods("coal")], smelter.fuels);
         Assert.Equal([Goods("gas")], fluidRow.fuels);
         Assert.Equal(electricFuels, electricRow.fuels);
+    }
+
+    [Fact]
+    public void SetFuelSetOfAllRows_GivesTheSetToTheRowsThatAcceptAnyOfItsFuels() {
+        (ProductionTable table, _) = CreatePage();
+        FuelSet set = Project.current.preferences.AddFuelSet([Goods("wood").target, Goods("gas").target]);
+        RecipeRow smelter = AddSmelter(table, "coal");
+        RecipeRow fluidRow = AddRow(table, "smelt", "oil", "assembling-machine-g1");
+        RecipeRow electricRow = AddRow(table, "smelt", null, "assembling-machine-e1");
+
+        table.SetFuelSetOfAllRows(set);
+
+        Assert.Same(set, smelter.fuelSet);
+        Assert.Equal([Goods("wood")], smelter.fuels);
+        Assert.Same(set, fluidRow.fuelSet);
+        Assert.Equal([Goods("gas")], fluidRow.fuels);
+        Assert.Null(electricRow.fuelSet);
+    }
+
+    [Fact]
+    public void Undo_NewFuelSetGivenToARow_RemovesTheSetAfterAnotherChangeOfTheFavorites() {
+        (ProductionTable table, _) = CreatePage();
+        Project project = Project.current;
+        RecipeRow row = AddSmelter(table, "coal");
+        project.preferences.ToggleFavorite(Goods("wood").target);
+        project.undo.FlushPendingChanges();
+
+        FuelSet set = project.preferences.AddFuelSet([Goods("coal").target, Goods("canister").target]);
+        row.RecordUndo().SetFuelSet(set);
+        project.undo.FlushPendingChanges();
+        project.undo.PerformUndo();
+
+        Assert.Empty(project.preferences.fuelSets);
+        Assert.Null(row.fuelSet);
+        Assert.Equal([Goods("coal")], row.fuels);
+        Assert.Contains(Goods("wood").target, project.preferences.favorites);
+    }
+
+    [Fact]
+    public void SetFuelSet_BuildingAcceptsNoneOfTheFuels_KeepsTheFuelsAndTheSet() {
+        (ProductionTable table, _) = CreatePage();
+        FuelSet set = Project.current.preferences.AddFuelSet([Goods("coal").target, Goods("wood").target]);
+        RecipeRow row = AddSmelter(table, "coal");
+        row.entity = CrafterWithQuality("assembling-machine-e1");
+        row.UpdateFuelsForEntity();
+        List<IObjectWithQuality<Goods>> electricFuels = [.. row.fuels];
+
+        row.SetFuelSet(set);
+
+        Assert.Equal(electricFuels, row.fuels);
+        Assert.Same(set, row.fuelSet);
+
+        // A building that accepts the fuels gets those of the set.
+        row.entity = CrafterWithQuality("assembling-machine-f1");
+        row.UpdateFuelsForEntity();
+
+        Assert.Equal([Goods("coal"), Goods("wood")], row.fuels);
+        Assert.Same(set, row.fuelSet);
+    }
+
+    [Fact]
+    public void SetFuelSet_RowWithFuelsOfAnotherQuality_GetsThemInNormalQuality() {
+        (ProductionTable table, _) = CreatePage();
+        RecipeRow row = AddSmelter(table, "coal");
+        Quality uncommon = Database.qualities.all.Single(q => q.name == "uncommon");
+        row.SetFuels([Goods("coal").target.With(uncommon), Goods("wood").target.With(uncommon)]);
+
+        row.SetFuelSet(Project.current.preferences.AddFuelSet(row.fuels.Select(f => f.target)));
+
+        Assert.Equal([Goods("coal"), Goods("wood")], row.fuels);
+    }
+
+    [Fact]
+    public void UpdateFuelsForEntity_BuildingAcceptsNoneOfTheFuelsOfTheSet_KeepsTheSet() {
+        (ProductionTable table, _) = CreatePage();
+        FuelSet set = Project.current.preferences.AddFuelSet([Goods("coal").target, Goods("wood").target]);
+        RecipeRow row = AddSmelterWithFuelSet(table, set);
+
+        row.entity = CrafterWithQuality("assembling-machine-e1");
+        row.UpdateFuelsForEntity();
+
+        Assert.Contains(row.fuel!.target, row.entity.target.energy.fuels);
+        Assert.Same(set, row.fuelSet);
+    }
+
+    [Fact]
+    public async Task Solve_FuelsOfTheSetChanged_WarnsWhileTheBuildingAcceptsNoneOfThem() {
+        (ProductionTable table, ProjectPage page) = CreatePage();
+        ProjectPreferences preferences = Project.current.preferences;
+        FuelSet set = preferences.AddFuelSet([Goods("coal").target]);
+        RecipeRow row = AddSmelterWithFuelSet(table, set);
+
+        preferences.SetFuelSetFuels(set, [Goods("gas").target]);
+        await AssertFuelSetWarning(table, page, row, true);
+
+        preferences.SetFuelSetFuels(set, [Goods("gas").target, Goods("wood").target]);
+        await AssertFuelSetWarning(table, page, row, false);
+    }
+
+    [Theory]
+    [InlineData("assembling-machine-f1", false)]
+    [InlineData("assembling-machine-g1", true)] // burns fluids
+    [InlineData("assembling-machine-e1", false)] // electric, so there is no fuel to choose
+    public async Task Solve_BuildingChanged_WarnsIfItHasFuelsButNoneOfTheSet(string building, bool expected) {
+        (ProductionTable table, ProjectPage page) = CreatePage();
+        FuelSet set = Project.current.preferences.AddFuelSet([Goods("coal").target]);
+        RecipeRow row = AddSmelterWithFuelSet(table, set);
+
+        row.entity = CrafterWithQuality(building);
+        row.UpdateFuelsForEntity();
+
+        await AssertFuelSetWarning(table, page, row, expected);
+    }
+
+    [Fact]
+    public async Task RemoveFuelSet_BuildingAcceptsNoneOfTheFuels_RemovesTheWarningUntilUndo() {
+        (ProductionTable table, ProjectPage page) = CreatePage();
+        Project project = Project.current;
+        FuelSet set = project.preferences.AddFuelSet([Goods("gas").target]);
+        RecipeRow row = AddSmelter(table, "coal");
+        row.SetFuelSet(set);
+        project.undo.FlushPendingChanges();
+        await AssertFuelSetWarning(table, page, row, true);
+
+        project.preferences.RemoveFuelSet(set);
+        project.undo.FlushPendingChanges();
+
+        Assert.Equal(Guid.Empty, row.fuelSetId);
+        Assert.Equal([Goods("coal")], row.fuels);
+        await AssertFuelSetWarning(table, page, row, false);
+
+        project.undo.PerformUndo();
+
+        Assert.Equal(set.id, row.fuelSet?.id);
+        await AssertFuelSetWarning(table, page, row, true);
+    }
+
+    [Theory]
+    [InlineData("coal", "coal")] // the only fuel of the set
+    [InlineData("coal", "coal", "wood")]
+    [InlineData("canister", "coal", "wood")]
+    public void ToggleFuel_RowWithFuelSet_LeavesTheSetAndSelectsOnlyTheFuel(string fuel, params string[] setFuels) {
+        (ProductionTable table, _) = CreatePage();
+        FuelSet set = Project.current.preferences.AddFuelSet(setFuels.Select(f => Goods(f).target));
+        RecipeRow row = AddSmelterWithFuelSet(table, set);
+
+        row.ToggleFuel(Goods(fuel));
+
+        Assert.Null(row.fuelSet);
+        Assert.Equal([Goods(fuel)], row.fuels);
+    }
+
+    [Fact]
+    public void Save_FuelsAndFuelSets_AreLoadedAgain() {
+        (ProductionTable table, _) = CreatePage();
+        Project project = Project.current;
+        _ = AddSmelter(table, "coal", "canister");
+        FuelSet set = project.preferences.AddFuelSet([Goods("canister").target, Goods("wood").target]);
+        _ = AddSmelterWithFuelSet(table, set);
+        ErrorCollector collector = new();
+        using MemoryStream stream = new();
+
+        project.Save(stream);
+        Project loaded = Project.Read(stream.ToArray(), collector);
+
+        Assert.Equal(ErrorSeverity.None, collector.severity);
+        RecipeRow[] rows = [.. ((ProductionTable)loaded.pages.Single().content).recipes];
+        Assert.Equal([Goods("coal"), Goods("canister")], rows[0].fuels);
+        FuelSet loadedSet = Assert.Single(loaded.preferences.fuelSets);
+        Assert.Equal([Goods("canister").target, Goods("wood").target], loadedSet.fuels);
+        Assert.Equal((set.id, set.number), (loadedSet.id, loadedSet.number));
+        Assert.Equal(set.id, rows[1].fuelSetId);
+    }
+
+    [Theory]
+    [InlineData(new[] { "coal" }, "canister", "wood")]
+    [InlineData(new[] { "coal", "canister" }, "wood")]
+    public void Load_FirstFuelsAreMissing_KeepsTheOtherFuelsAndTheBuildingCount(string[] missing, params string[] expected) {
+        (ProductionTable table, _) = CreatePage();
+        AddSmelter(table, "coal", "canister", "wood").fixedBuildings = 4;
+        ErrorCollector collector = new();
+        using MemoryStream stream = new();
+
+        Project.current.Save(stream);
+        string json = Encoding.UTF8.GetString(stream.ToArray());
+
+        foreach (string fuel in missing) {
+            json = json.Replace("Item." + fuel, "Item.removed");
+        }
+
+        Project loaded = Project.Read(Encoding.UTF8.GetBytes(json), collector);
+
+        Assert.Equal(ErrorSeverity.MinorDataLoss, collector.severity);
+        RecipeRow row = ((ProductionTable)loaded.pages.Single().content).recipes.Single();
+        Assert.Equal(expected.Select(Goods), row.fuels);
+        Assert.Equal(4f, row.fixedBuildings);
+    }
+
+    private static RecipeRow AddSmelterWithDefaultFuels(ProductionTable table) {
+        RecipeRow row = AddSmelter(table);
+        row.UpdateFuelsForEntity();
+
+        return row;
+    }
+
+    private static RecipeRow AddSmelterWithFuelSet(ProductionTable table, FuelSet set) {
+        RecipeRow row = AddSmelter(table, "fuel");
+        row.SetFuelSet(set);
+
+        return row;
     }
 
     private static RecipeRow AddSmelter(ProductionTable table, params string[] fuels) {
@@ -338,6 +676,11 @@ public partial class ProductionTableFuelTests {
         row.SetFuels(fuels.Select(Goods));
 
         return row;
+    }
+
+    private static async Task AssertFuelSetWarning(ProductionTable table, ProjectPage page, RecipeRow row, bool expected) {
+        Assert.Null(await table.Solve(page));
+        Assert.Equal(expected, row.warningFlags.HasFlag(WarningFlags.FuelSetNotAccepted));
     }
 
     private static void AssertFuels(RecipeRow row, params (string name, float amount)[] expected) {

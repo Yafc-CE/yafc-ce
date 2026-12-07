@@ -19,6 +19,7 @@ public enum WarningFlags {
     // Warnings
     RecipeNotAllowed = 1 << 11,
     EntityNotAllowed = 1 << 12,
+    FuelSetNotAccepted = 1 << 13,
 
     MaximumForWarning = EntityNotSpecified - 1,
     // Static errors
@@ -93,6 +94,10 @@ internal class RecipeParameters(float recipeTime, float fuelUsagePerSecondPerBui
                 fuelUsagePerSecondPerBuilding = energyUsage;
                 warningFlags |= WarningFlags.FuelNotSpecified;
                 energy ??= new EntityEnergy { type = EntityEnergyType.Void };
+            }
+
+            if (row.hasUnacceptedFuelSet) {
+                warningFlags |= WarningFlags.FuelSetNotAccepted;
             }
 
             // Special case for generators

@@ -42,6 +42,7 @@ Date:
         - Update the Legacy Summary so a goods column can also be dragged by its icon, not only by its amount.
         - Update the Legacy Summary so the Other column can be made much wider, like the Ingredients column of a production sheet.
         - Add the ability to burn several fuels in one recipe. Select them with Ctrl+click in the fuel menu, or for all recipes of a sheet with "Set fuel for all recipes". The solver chooses how much of each to burn; at equal cost, it prefers the fuels supplied in the sheet, then the earlier ones.
+        - Add fuel sets, which work as fuel buses. Save several fuels of a recipe as a set with the favorite button in the fuel menu, or create, edit, reorder and delete sets with "Manage fuel sets" in the main menu. Editing a set changes the fuels of all recipes that burn it. New recipes burn a favorite fuel, or else the topmost set that their building accepts, and "Set fuel for all recipes" can give a set to all recipes of the sheet.
     Fixes:
         - Support prototype-stage JSON and string exports in mods. YAFC suppresses script-output file writes while continuing to load the mod.
         - Cost analysis: mining recipes in Factorio 2.0 were always penalized as if the resource was extremely rare. Mined resources are now considerably cheaper.
@@ -52,6 +53,7 @@ Date:
         - Never fill buildings with Pyanodon TURD modules as default modules. They would fill every farm once pypostprocessing makes them craftable for Yafc.
         - Cost analysis: recipes are no longer capped at 1000 MJ of energy per craft or a crafter size of 15, and recipes without polluting crafters no longer get a pollution cost.
         - Scroll a dropdown menu that is taller than the window, such as a long fuel menu. Its top was cut off.
+        - "Set fuel for all recipes" also offers the fluids that buildings use for their heat, such as steam.
         - Resources added to data.script_enabled can be mined again when Yafc does not know where they spawn, such as the Space Exploration resources.
         - Cost analysis: a recipe's size, energy and pollution no longer depend on the order of its buildings' names. They now come from the buildings unlocked at the current milestones, without the character or Pyanodon TURD variant buildings.
         - Cost analysis: recipes whose buildings burn a single fuel no longer pay for their energy twice, once through the fuel and once as a flat energy cost.
