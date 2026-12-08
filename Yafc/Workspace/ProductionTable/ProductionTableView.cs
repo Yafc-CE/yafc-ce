@@ -38,6 +38,8 @@ public class ProductionTableView : ProjectPageView<ProductionTable> {
     }
 
     private class RecipePadColumn(ProductionTableView view) : ProductionTableDataColumn(view, "", 3f, hasMenu: false) {
+        public override void BuildHeader(ImGui gui) => view.BuildRangeAnalysisButton(gui);
+
         public override void BuildElement(ImGui gui, RecipeRow row) {
             gui.allocator = RectAllocator.Center;
             gui.spacing = 0f;
@@ -1187,6 +1189,38 @@ goodsHaveNoProduction:;
                 link.RecordUndo().algorithm = newValue ? LinkAlgorithm.AllowOverProduction : LinkAlgorithm.Match;
             }
 
+            if (type == ProductDropdownType.DesiredProduct && link != null && model.IsChest(link)) {
+                using (gui.EnterRowWithHelpIcon(LSs.RangeAnalysisMinimumHint)) {
+                    gui.BuildText(LSs.RangeAnalysisMinimum, topOffset: 0.5f);
+                    DisplayAmount minimum = new(link.rangeMin, goods.target.flowUnitOfMeasure);
+
+                    if (gui.BuildFloatInput(minimum, TextBoxDisplayStyle.DefaultTextInput) && minimum.Value >= 0) {
+                        link.RecordUndo().amountMin = Math.Min(minimum.Value, link.amount);
+                        // Show the new value (formatted) at once, in this field and in the amount under the chest, not after the analysis.
+                        gui.Rebuild();
+                        targetGui.Rebuild();
+                    }
+                }
+
+                // A chest with a fixed target (minimum = amount) is the same when full, so it has no scenarios of its own.
+                if (link.rangeMin < link.amount) {
+                    bool full = model.scenario?.IsFull(link) == true;
+
+                    if (gui.BuildButton(full ? LSs.RangeAnalysisShowChestRequesting : LSs.RangeAnalysisShowChestFull)
+                        .WithTooltip(gui, LSs.RangeAnalysisShowChestToggledHint) && gui.CloseDropdown()) {
+
+                        model.ShowChestToggled(link);
+                    }
+
+                    // With one chest that can be full, it requests alone in the nominal state.
+                    if (model.VariableChests().Skip(1).Any()
+                        && gui.BuildButton(LSs.RangeAnalysisShowAlone).WithTooltip(gui, LSs.RangeAnalysisShowAloneHint) && gui.CloseDropdown()) {
+
+                        model.ShowChestAlone(link);
+                    }
+                }
+            }
+
             if (iLink != null && gui.BuildButton(LSs.ProductionTableViewLinkSummary) && gui.CloseDropdown()) {
                 ProductionLinkSummaryScreen.Show(iLink.DisplayLink);
             }
@@ -1336,6 +1370,12 @@ goodsHaveNoProduction:;
             };
         }
 
+        if (model.IsChest(element)) {
+            DrawChest(gui, element, iconColor, tooltipOptions);
+
+            return;
+        }
+
         DisplayAmount amount = new(element.amount, element.goods.target.flowUnitOfMeasure);
         switch (gui.BuildFactorioObjectWithEditableAmount(element.goods, amount, ButtonDisplayStyle.ProductionTableScaled(iconColor), tooltipOptions: tooltipOptions)) {
             case GoodsWithAmountEvent.LeftButtonClick:
@@ -1347,6 +1387,49 @@ goodsHaveNoProduction:;
                 break;
             case GoodsWithAmountEvent.TextEditing when amount.Value != 0:
                 element.RecordUndo().amount = amount.Value;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Draws a desired product of the root table in the range analysis mode: an output chest with the range "min–max". In a chest
+    /// scenario, a full chest shows its minimum in grey.
+    /// </summary>
+    private void DrawChest(ImGui gui, ProductionLink element, SchemeColor iconColor, ObjectTooltipOptions tooltipOptions) {
+        UnitOfMeasure unit = element.goods.target.flowUnitOfMeasure;
+        string text = DataUtils.FormatAmountRange(element.rangeMin, element.amount, unit);
+
+        if (model.scenario?.IsFull(element) == true) {
+            // A full chest is grey, unless its link is unbalanced: then the red of the imbalance is more important.
+            if (!element.flags.HasFlags(ProductionLink.Flags.LinkNotMatched)) {
+                iconColor = SchemeColor.Grey;
+            }
+
+            string full = LSs.RangeAnalysisFullChest.L(DataUtils.FormatAmount(element.rangeMin, unit), DataUtils.FormatAmount(element.amount, unit));
+            tooltipOptions.DrawBelowHeader += gui => gui.BuildText(full, TextBlockDisplayStyle.WrappedText);
+        }
+
+        if ((model.scenario ?? model.rangeAnalysis?.finishedResult?.baseScenario) is { stall: true } stalled && stalled.slowestGoals.Contains(element)) {
+            tooltipOptions.DrawBelowHeader += gui => gui.BuildText(LSs.RangeAnalysisChestStalled, TextBlockDisplayStyle.WrappedText);
+        }
+
+        switch (gui.BuildFactorioObjectWithEditableText(element.goods, text, out string newText, ButtonDisplayStyle.ProductionTableScaled(iconColor),
+            tooltipOptions)) {
+
+            case GoodsWithAmountEvent.LeftButtonClick:
+                OpenProductDropdown(gui, gui.lastRect, element.goods, element.amount, element, ProductDropdownType.DesiredProduct, null, element.owner);
+                break;
+            case GoodsWithAmountEvent.RightButtonClick:
+                RebuildIf(element.Destroy());
+                break;
+            case GoodsWithAmountEvent.TextEditing when DataUtils.TryParseAmountRange(newText, out float? min, out float max, unit) && max != 0:
+                // A single amount changes the maximum and keeps the minimum (limited to the new maximum).
+                element.RecordUndo().amount = max;
+
+                if (min != null || element.amountMin > max) {
+                    element.amountMin = min ?? max;
+                }
+
                 break;
         }
     }
@@ -1571,8 +1654,8 @@ goodsHaveNoProduction:;
         for (int i = firstProduct; i < flow.Length; i++) {
             float amt = flow[i].amount;
 
-            if (isForSummary) {
-                amt -= flow[i].link?.amount ?? 0;
+            if (isForSummary && flow[i].link is IProductionLink link) {
+                amt -= table.ShownAmount(link);
             }
 
             if (amt <= 0f) {
@@ -1715,7 +1798,331 @@ goodsHaveNoProduction:;
 
     protected override void BuildHeader(ImGui gui) {
         base.BuildHeader(gui);
+        BuildRangeAnalysisHeader(gui);
         flatHierarchyBuilder.BuildHeader(gui);
+    }
+
+    /// <summary>
+    /// Builds the banner of the range analysis, shown whenever the mode is on. It describes the scenario that the sheet shows and the latest
+    /// result of the analysis: red if the shown scenario stalls, orange if it slows down, yellow if it is balanced but another scenario is
+    /// unbalanced or the balance is not proven, grey while the analysis runs and found nothing, and green when the balance is proven. The base
+    /// scenario has the light version of the color. The banner links to the witness that the player opened (or else the best one), and to a
+    /// worse witness found later; the details are in the tooltip of its text.
+    /// </summary>
+    private void BuildRangeAnalysisHeader(ImGui gui) {
+        if (model == null || !model.rangeAnalysisEnabled) {
+            return;
+        }
+
+        ChestScenario? shown = model.scenario;
+        RangeAnalysis? analysis = model.rangeAnalysis;
+        RangeAnalysisResult? latest = analysis?.finishedResult;
+        ChestScenario? best = latest?.witness;
+        ChestScenario? viewed = analysis?.viewedWitness;
+        ChestScenario? target = viewed ?? best;
+        ChestScenario? worse = viewed != null && best != null && best.IsWorseThan(viewed) ? best : null;
+        bool updating = analysis?.result.isRunning ?? true;
+        // The base scenario has no scenario object; the analysis describes it.
+        ChestScenario? described = shown ?? latest?.baseScenario ?? (target?.fullChests.Count == 0 ? target : null);
+        bool unbalanced;
+
+        if (shown != null) {
+            // While the analysis runs again after an edit, the scenario keeps the imbalances of the previous analysis. A scenario that the
+            // player picked or changed is not analysed yet: until it is, the banner assumes that only the witnesses are unbalanced, and
+            // describes the scenario as the witness with the same full chests.
+            updating |= !shown.analysed;
+
+            if (!shown.analysed && (viewed?.SameState(shown) == true ? viewed : best?.SameState(shown) == true ? best : null) is ChestScenario known) {
+                described = known;
+                unbalanced = true;
+            }
+            else {
+                unbalanced = shown.analysed && shown.imbalances.Count > 0;
+            }
+        }
+        else {
+            unbalanced = described?.imbalances.Count > 0;
+        }
+
+        // The links to the witness, unless the sheet shows it, or it is milder than the unbalanced scenario that the sheet shows, and to a worse
+        // witness. Each has the description of its target. Side by side, the link to the viewed witness is the rightmost, where the button that
+        // leads to the previous view was: a double click then does not lose it.
+        List<(ChestScenario scenario, bool worse, BannerButton button)> links = [];
+
+        if (target != null && !target.SameState(shown ?? described) && !(unbalanced && described?.IsWorseThan(target) == true)) {
+            links.Add((target, false, new(ShowLabel(target, false), () => model.ShowWitness(target))));
+        }
+
+        if (worse != null && !worse.SameState(shown ?? described)) {
+            links.Add((worse, true, new(ShowLabel(worse, true), () => model.ShowWitness(worse))));
+        }
+
+        if (links.Count == 2) {
+            // Two links side by side: say how they differ.
+            links[0] = links[0] with { button = links[0].button with { tooltip = LSs.RangeAnalysisViewedHint } };
+            links[1] = links[1] with { button = links[1].button with { tooltip = worse!.stall ? LSs.RangeAnalysisWorseStallHint : LSs.RangeAnalysisWorseSlowdownHint } };
+        }
+
+        BannerButton[] back = shown != null ? [new(LSs.RangeAnalysisBackToNominal, model.ShowNominal)] : [];
+
+        if (unbalanced && described != null) {
+            // The shown scenario, or the base scenario, is unbalanced: the first row describes it, and each link has a row of its own, with
+            // the description of its target. The details of the shown scenario are the tooltip of the first row.
+            List<BannerRow> rows = [new(UnbalancedText(described, shown != null), UnbalancedDetails(described), back)];
+            rows.AddRange(links.Select(l => new BannerRow(l.worse ? WorseScenarioText(l.scenario) : OtherScenarioText(l.scenario), UnbalancedDetails(l.scenario),
+                [l.button])));
+            // An imbalance of unknown kind may be a stall.
+            BannerColor color = described.stall || double.IsNaN(described.share) ? BannerColor.Red : BannerColor.Orange;
+            BuildRangeAnalysisBanner(gui, color, shown == null, updating, UnbalancedHelp(described), [.. rows]);
+        }
+        else if (target != null) {
+            string clause = OtherScenarioClause(target);
+            string text = (shown != null ? LSs.RangeAnalysisScenarioBalancedBut : LSs.RangeAnalysisNominalBalanced).L(clause);
+
+            BuildRangeAnalysisBanner(gui, BannerColor.Yellow, shown == null, updating, LSs.RangeAnalysisConversionHint,
+                new BannerRow(text, UnbalancedDetails(target), [.. links.Select(l => l.button).Reverse(), .. back]));
+        }
+        else if (shown != null) {
+            BuildRangeAnalysisBanner(gui, updating ? BannerColor.Grey : StatusColor(analysis?.result), false, updating, null,
+                new BannerRow(LSs.RangeAnalysisScenarioBalanced, ChestsDetails(shown), back));
+        }
+        else {
+            // No unbalanced scenario (yet): the status of the analysis, which the button of the mode also shows.
+            var (status, hint, _) = DescribeRangeAnalysis(analysis?.result);
+
+            if (analysis?.result.status is RangeAnalysisStatus.BalanceProven or RangeAnalysisStatus.BalanceNotProven) {
+                // Not in the hint itself: the tooltip of the mode button adds the hint of the mode, which already says this.
+                hint += "\n\n" + LSs.RangeAnalysisExtraProductsHint;
+            }
+
+            BuildRangeAnalysisBanner(gui, StatusColor(analysis?.result), true, false, null, new BannerRow(status, hint, []));
+        }
+    }
+
+    /// <summary>The color of the banner, by the state of the shown scenario and the result of the analysis.</summary>
+    private enum BannerColor { Red, Orange, Yellow, Grey, Green }
+
+    /// <summary>Returns the color of the banner that shows the status of the analysis, when no unbalanced scenario is known.</summary>
+    private static BannerColor StatusColor(RangeAnalysisResult? result) => result switch {
+        null or { isRunning: true } => BannerColor.Grey,
+        { status: RangeAnalysisStatus.BalanceProven } => BannerColor.Green,
+        { status: RangeAnalysisStatus.BalanceNotProven } => BannerColor.Yellow,
+        { status: RangeAnalysisStatus.SlowdownFound } => BannerColor.Orange,
+        _ => BannerColor.Red,
+    };
+
+    /// <summary>Returns the background and text colors of a banner: <paramref name="light"/> for the base scenario.</summary>
+    private static (SchemeColor background, SchemeColor text) BannerSchemeColors(BannerColor color, bool light) => color switch {
+        BannerColor.Red => light ? (SchemeColor.BannerRed, SchemeColor.BackgroundText) : (SchemeColor.Error, SchemeColor.ErrorText),
+        BannerColor.Orange => light ? (SchemeColor.BannerOrange, SchemeColor.BackgroundText) : (SchemeColor.BannerOrangeStrong, SchemeColor.PureForeground),
+        BannerColor.Yellow => light ? (SchemeColor.BannerYellow, SchemeColor.BackgroundText) : (SchemeColor.BannerYellowStrong, SchemeColor.PureForeground),
+        BannerColor.Grey => light ? (SchemeColor.BannerGrey, SchemeColor.BackgroundText) : (SchemeColor.BannerGreyStrong, SchemeColor.PureForeground),
+        _ => light ? (SchemeColor.BannerGreen, SchemeColor.BackgroundText) : (SchemeColor.BannerGreenStrong, SchemeColor.PureForeground),
+    };
+
+    /// <summary>Returns the label of the button that shows <paramref name="scenario"/> (<paramref name="worse"/>: than the one shown).</summary>
+    private static string ShowLabel(ChestScenario scenario, bool worse) => scenario.stall ? LSs.RangeAnalysisShowStall
+        : worse ? LSs.RangeAnalysisShowWorse
+        : double.IsNaN(scenario.share) ? LSs.RangeAnalysisShowUnbalanced : LSs.RangeAnalysisShowSlowdown;
+
+    /// <summary>
+    /// Returns the description of the unbalanced scenario that the sheet shows (<paramref name="inScenario"/>) or of the base scenario: a stall,
+    /// or a slowdown and the share at an equal split. Its full chests, the goals and the unbalanced links are in
+    /// <see cref="UnbalancedDetails"/>.
+    /// </summary>
+    private static string UnbalancedText(ChestScenario scenario, bool inScenario) {
+        if (scenario.stall) {
+            return inScenario ? LSs.RangeAnalysisStallThis : LSs.RangeAnalysisStallAllRequesting;
+        }
+
+        if (!double.IsNaN(scenario.share)) {
+            string share = DataUtils.FormatAmount((float)scenario.share, UnitOfMeasure.Percent);
+
+            return inScenario ? LSs.RangeAnalysisSlowdownThis.L(share) : LSs.RangeAnalysisSlowdownAllRequesting.L(share);
+        }
+
+        return inScenario ? LSs.RangeAnalysisUnbalancedThis : LSs.RangeAnalysisUnbalancedAllRequesting;
+    }
+
+    /// <summary>Returns the text of the link to a witness that is worse than the one that the player viewed.</summary>
+    private static string WorseScenarioText(ChestScenario scenario) => scenario.stall ? LSs.RangeAnalysisFoundStall : LSs.RangeAnalysisFoundBiggerSlowdown;
+
+    /// <summary>Returns <see cref="OtherScenarioText"/> as a clause for "…, but __1__.".</summary>
+    private static string OtherScenarioClause(ChestScenario scenario) => scenario.stall
+        ? ByChests(scenario, LSs.RangeAnalysisClauseStallBase, LSs.RangeAnalysisClauseStallFullChests)
+        : !double.IsNaN(scenario.share) ? ByChests(scenario, LSs.RangeAnalysisClauseSlowdownBase, LSs.RangeAnalysisClauseSlowdownFullChests)
+        : ByChests(scenario, LSs.RangeAnalysisClauseUnbalancedBase, LSs.RangeAnalysisClauseUnbalancedFullChests);
+
+    /// <summary>Returns the short description of an unbalanced scenario that the sheet does not show (it has no share).</summary>
+    private static string OtherScenarioText(ChestScenario scenario) => scenario.stall
+        ? ByChests(scenario, LSs.RangeAnalysisStallBase, LSs.RangeAnalysisStallFullChests)
+        : !double.IsNaN(scenario.share) ? ByChests(scenario, LSs.RangeAnalysisSlowdownBase, LSs.RangeAnalysisSlowdownFullChests)
+        : ByChests(scenario, LSs.RangeAnalysisUnbalancedBase, LSs.RangeAnalysisUnbalancedFullChests);
+
+    /// <summary>Returns the text for the chests of the scenario: the base scenario, or some chests full.</summary>
+    private static string ByChests(ChestScenario scenario, string baseScenario, string fullChests) => scenario.fullChests.Count == 0 ? baseScenario : fullChests;
+
+    private static string GoodsNames(IEnumerable<IProductionLink> links) => string.Join(LSs.ListSeparator, links.Select(l => l.goods.target.locName));
+
+    /// <summary>
+    /// Returns the full chests of a scenario, for the tooltip of the banner, or <see langword="null"/> if it has none. When all chests or all but
+    /// one are full, it names only the requesting chest, if any.
+    /// </summary>
+    private static string? ChestsDetails(ChestScenario scenario) => scenario.fullChests.Count == 0 ? null
+        : scenario.requestingChests switch {
+            [] => LSs.RangeAnalysisAllChestsFullHint,
+            [var alone] => LSs.RangeAnalysisOnlyChestRequestingHint.L(alone.goods.target.locName),
+            _ => LSs.RangeAnalysisFullChestsHint.L(GoodsNames(scenario.fullChests)),
+        };
+
+    /// <summary>
+    /// Returns the details of an unbalanced scenario for the tooltip of the banner: its full chests, the goals that stall or are the slowest,
+    /// and all links that cannot be balanced, as paragraphs.
+    /// </summary>
+    private static string UnbalancedDetails(ChestScenario scenario) {
+        List<string> paragraphs = [];
+
+        if (ChestsDetails(scenario) is string chests) {
+            paragraphs.Add(chests);
+        }
+
+        if (scenario.slowestGoals.Count > 0) {
+            string goals = GoodsNames(scenario.slowestGoals);
+            paragraphs.Add(scenario.stall ? LSs.RangeAnalysisStalledHint.L(goals) : LSs.RangeAnalysisSlowestHint.L(goals));
+        }
+
+        if (scenario.imbalances.Count > 0) {
+            paragraphs.Add(string.Join("\n", scenario.imbalances.Select(ImbalanceText)));
+        }
+
+        return string.Join("\n\n", paragraphs);
+    }
+
+    /// <summary>Returns the surplus or shortage of an unbalanced link, for the tooltip of the banner.</summary>
+    private static string ImbalanceText(RangeImbalance imbalance) {
+        IObjectWithQuality<Goods> goods = imbalance.link.goods;
+        string amount = DataUtils.FormatAmount(MathF.Abs(imbalance.amount), goods.target.flowUnitOfMeasure);
+
+        return imbalance.amount > 0 ? LSs.RangeAnalysisSurplus.L(goods.target.locName, amount) : LSs.RangeAnalysisShortage.L(goods.target.locName, amount);
+    }
+
+    /// <summary>Returns the help of an unbalanced scenario: how the imbalance is described, and for a slowdown what the equal split means.</summary>
+    private static string UnbalancedHelp(ChestScenario scenario) => scenario.stall || double.IsNaN(scenario.share) ? LSs.RangeAnalysisConversionHint
+        : LSs.RangeAnalysisEqualSplitHint + "\n\n" + LSs.RangeAnalysisConversionHint;
+
+    /// <summary>
+    /// Builds the small button that switches the range analysis mode, in the left corner of the column headers. Its color shows the status of
+    /// the analysis, and its tooltip describes it.
+    /// </summary>
+    private void BuildRangeAnalysisButton(ImGui gui) {
+        if (model == null) {
+            return;
+        }
+
+        bool enabled = model.rangeAnalysisEnabled;
+        var (status, hint, color) = enabled ? DescribeRangeAnalysis(model.rangeAnalysis?.result)
+            : (LSs.RangeAnalysisOff, null, SchemeColor.BackgroundTextFaint);
+        string tooltip = LSs.RangeAnalysis + ": " + status + (hint == null ? "" : "\n" + hint) + "\n\n" + LSs.RangeAnalysisHint + "\n\n"
+            + (enabled ? LSs.RangeAnalysisClickToSwitchOff : LSs.RangeAnalysisClickToSwitchOn);
+
+        // The same size and position as the menu buttons of the other column headers (TextDataColumn.BuildHeader).
+        Rect cell = gui.statePosition;
+        Rect rect = new Rect(cell.X + ((cell.Width - 2f) / 2), cell.Y - 0.1f, 2f, 2f);
+
+        if (gui.isBuilding) {
+            gui.DrawIcon(rect, Icon.Search, color);
+        }
+
+        ButtonEvent evt = gui.BuildButton(rect, SchemeColor.None, SchemeColor.Grey);
+
+        if (evt == ButtonEvent.MouseOver) {
+            gui.ShowTooltip(rect, tooltip, 25f);
+        }
+        else if (evt == ButtonEvent.Click) {
+            model.rangeAnalysisEnabled = !enabled;
+        }
+    }
+
+    /// <summary>Returns the status of the analysis, its hint, and the color of the icon of the mode button.</summary>
+    private static (string text, string? hint, SchemeColor iconColor) DescribeRangeAnalysis(RangeAnalysisResult? result) {
+        switch (result?.status) {
+            case null or RangeAnalysisStatus.Waiting:
+                return (LSs.RangeAnalysisWaiting, null, SchemeColor.BackgroundText);
+            case RangeAnalysisStatus.Analysing:
+                return (LSs.RangeAnalysisSingleChests, LSs.RangeAnalysisSingleChestsHint, SchemeColor.BackgroundText);
+            case RangeAnalysisStatus.StallFound:
+                return (LSs.RangeAnalysisStallFound, null, SchemeColor.Error);
+            case RangeAnalysisStatus.SlowdownFound:
+                return (LSs.RangeAnalysisSlowdownFound, null, SchemeColor.WarningIcon);
+            case RangeAnalysisStatus.BalanceProven:
+                return (LSs.RangeAnalysisProven, LSs.RangeAnalysisProvenHint, SchemeColor.GreenIcon);
+            case RangeAnalysisStatus.BalanceNotProven when result.noStallProven:
+                return (LSs.RangeAnalysisNoStallNotProven, LSs.RangeAnalysisNoStallNotProvenHint, SchemeColor.BackgroundText);
+            case RangeAnalysisStatus.BalanceNotProven:
+                return (LSs.RangeAnalysisNotProven, LSs.RangeAnalysisNotProvenHint, SchemeColor.BackgroundText);
+            default:
+                return (LSs.RangeAnalysisFailed.L(result.error ?? ""), null, SchemeColor.Error);
+        }
+    }
+
+    /// <summary>The padding of the buttons of the banner: smaller than usual, so that the banner stays one line of text high.</summary>
+    private static readonly Padding BannerButtonPadding = new(0.5f, 0.1f);
+
+    private readonly record struct BannerButton(string label, Action action, string? tooltip = null);
+
+    /// <summary>One row of the banner: a text with its tooltip, and the buttons.</summary>
+    private readonly record struct BannerRow(string text, string? details, BannerButton[] buttons);
+
+    /// <summary>
+    /// Builds the banner of the range analysis: rows with a text on the left (wrapped if needed, with its details in a tooltip) and the
+    /// buttons side by side on the right, and a help icon at the right end of the first row. The buttons are low, so a row is about one line of
+    /// text high.
+    /// </summary>
+    /// <param name="help">The tooltip of the help icon, or <see langword="null"/> for no icon.</param>
+    private static void BuildRangeAnalysisBanner(ImGui gui, BannerColor color, bool light, bool updating, string? help, params BannerRow[] rows) {
+        var (background, text) = BannerSchemeColors(color, light);
+
+        using (gui.EnterGroup(new Padding(0.5f, 0.2f), RectAllocator.LeftAlign, text)) {
+            for (int i = 0; i < rows.Length; i++) {
+                (string rowText, string? details, var buttons) = rows[i];
+
+                using (gui.EnterRow(allocator: RectAllocator.RightRow)) {
+                    if (i == 0 && help != null) {
+                        gui.BuildIcon(Icon.Help, 1.25f, text);
+                        _ = gui.BuildButton(gui.lastRect, SchemeColor.None, SchemeColor.None).WithTooltip(gui, help);
+                    }
+
+                    foreach (var (label, action, tooltip) in buttons.Reverse()) {
+                        ButtonEvent evt = gui.BuildButton(label, padding: BannerButtonPadding);
+
+                        if (tooltip != null) {
+                            _ = evt.WithTooltip(gui, tooltip);
+                        }
+
+                        if (evt) {
+                            action();
+                        }
+                    }
+
+                    gui.allocator = RectAllocator.RemainingRow;
+
+                    if (updating && i == 0) {
+                        rowText += " " + LSs.RangeAnalysisUpdating;
+                    }
+
+                    // Next to buttons the text starts at the height of their text.
+                    gui.BuildText(rowText, TextBlockDisplayStyle.WrappedText, topOffset: buttons.Length > 0 ? BannerButtonPadding.top : 0f);
+
+                    if (details != null) {
+                        _ = gui.BuildButton(gui.lastRect, SchemeColor.None, SchemeColor.None).WithTooltip(gui, details);
+                    }
+                }
+            }
+        }
+
+        if (gui.isBuilding) {
+            gui.DrawRectangle(gui.lastRect, background);
+        }
     }
 
     protected override void BuildPageTooltip(ImGui gui, ProductionTable contents) {

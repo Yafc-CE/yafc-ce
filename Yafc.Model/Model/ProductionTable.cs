@@ -51,6 +51,162 @@ public sealed partial class ProductionTable : ProjectPageContents, IComparer<Pro
     /// </summary>
     public SelectedSurface effectiveSurface => selectedSurface.planet == null && owner is RecipeRow row ? row.owner.effectiveSurface : selectedSurface;
 
+    /// <summary>
+    /// Gets or sets whether the range analysis mode is on for this sheet. Only the value of the root table is used. In this mode each desired
+    /// product of the root table is an output chest that may be full (its amount is <see cref="ProductionLink.rangeMin"/>) or requesting (its
+    /// <see cref="ProductionLink.amount"/>), fixed building counts are ignored, and <see cref="rangeAnalysis"/> looks for combinations of full
+    /// chests that the sheet cannot balance. It is not saved and not recorded in the undo history.
+    /// </summary>
+    [SkipSerialization]
+    public bool rangeAnalysisEnabled {
+        get;
+        set {
+            if (field != value) {
+                field = value;
+                (owner as ProjectPage)?.SetToRecalculate();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the range analysis of this sheet, or <see langword="null"/> if it has not run since the sheet was loaded. Only the root table has one.
+    /// </summary>
+    [SkipSerialization] public RangeAnalysis? rangeAnalysis { get; private set; }
+
+    /// <summary>
+    /// Gets the chest scenario that the sheet shows instead of the nominal state (all chests requesting), or <see langword="null"/>. Only the root
+    /// table uses it. It is not saved and not recorded in the undo history.
+    /// </summary>
+    [SkipSerialization] public ChestScenario? scenario { get; private set; }
+
+    /// <summary>
+    /// The scenarios that the player viewed, the most recent first. The analysis checks them first, so the player keeps working on scenarios
+    /// they know. Only the root table uses it; it is not saved.
+    /// </summary>
+    [SkipSerialization] public IReadOnlyList<ChestScenario> scenarioHistory => history;
+
+    private readonly List<ChestScenario> history = [];
+
+    /// <summary>How many viewed scenarios <see cref="scenarioHistory"/> keeps.</summary>
+    private const int ScenarioHistoryLength = 10;
+
+    /// <summary>
+    /// Returns the amount of a link in the state that the sheet shows: in a <see cref="scenario"/>, a full chest has its minimum.
+    /// </summary>
+    public float ShownAmount(IProductionLink link)
+        => link is ProductionLink productionLink && rootTable.scenario?.IsFull(productionLink) == true ? productionLink.rangeMin : link.amount;
+
+    /// <summary>
+    /// Returns <see langword="true"/> if <paramref name="link"/> goes to an output chest: a desired product of this table in the range analysis mode.
+    /// </summary>
+    public bool IsChest(ProductionLink link) => rangeAnalysisEnabled && link.owner == this && link.amount > 0;
+
+    /// <summary>
+    /// Gets the desired products of this table whose chests can be full: their minimum is below their amount.
+    /// </summary>
+    public IEnumerable<ProductionLink> VariableChests() => links.Where(l => IsChest(l) && l.rangeMin < l.amount);
+
+    /// <summary>
+    /// Shows the nominal state (all chests requesting) instead of the <see cref="scenario"/>.
+    /// </summary>
+    public void ShowNominal() => SetScenario(null);
+
+    /// <summary>
+    /// Shows the scenario in which the chest of <paramref name="chest"/> is full if it requests in the shown state, or requests if it is full.
+    /// The other chests stay as they are.
+    /// </summary>
+    public void ShowChestToggled(ProductionLink chest) {
+        HashSet<ProductionLink> full = [.. scenario?.fullChests ?? []];
+
+        if (!full.Remove(chest)) {
+            _ = full.Add(chest);
+        }
+
+        ShowFullChests(full);
+    }
+
+    /// <summary>
+    /// Shows the scenario in which only the chest of <paramref name="chest"/> requests: all other chests are full.
+    /// </summary>
+    public void ShowChestAlone(ProductionLink chest) => ShowFullChests(VariableChests().Where(l => l != chest));
+
+    /// <summary>
+    /// Shows the scenario in which the chests of <paramref name="fullChests"/> are full, or the nominal state if there are none.
+    /// </summary>
+    private void ShowFullChests(IEnumerable<ProductionLink> fullChests) {
+        if (ScenarioWithFullChests(fullChests) is ChestScenario newScenario) {
+            ShowScenario(newScenario);
+        }
+        else {
+            ShowNominal();
+        }
+    }
+
+    /// <summary>
+    /// Returns a new scenario with the current chest amounts, in which those of <paramref name="fullChests"/> that can be full are full, or
+    /// <see langword="null"/> if none of them can.
+    /// </summary>
+    private ChestScenario? ScenarioWithFullChests(IEnumerable<ProductionLink> fullChests) {
+        HashSet<ProductionLink> variable = [.. VariableChests()];
+        List<ProductionLink> full = [.. fullChests.Where(variable.Contains)];
+
+        return full.Count == 0 ? null : new ChestScenario(full, links.Where(IsChest).Select(l => (l, l.rangeMin, l.amount)), []);
+    }
+
+    /// <summary>
+    /// Returns <paramref name="old"/> after the player edited the chests: the same chests are full, with their new amounts, except those that
+    /// can no longer be full; <see langword="null"/> if none is left. The unbalanced links belong to the old amounts, so they are dropped.
+    /// </summary>
+    private ChestScenario? WithCurrentChests(ChestScenario old) => old.IsStale() ? ScenarioWithFullChests(old.fullChests) : old;
+
+    /// <summary>
+    /// Shows a chest scenario instead of the nominal state, and adds it to the <see cref="scenarioHistory"/>.
+    /// </summary>
+    public void ShowScenario(ChestScenario newScenario) {
+        _ = history.RemoveAll(newScenario.SameState);
+        history.Insert(0, newScenario);
+
+        if (history.Count > ScenarioHistoryLength) {
+            history.RemoveAt(history.Count - 1);
+        }
+
+        SetScenario(newScenario);
+    }
+
+    private void SetScenario(ChestScenario? newScenario) {
+        if (newScenario != scenario) {
+            scenario = newScenario;
+            (owner as ProjectPage)?.SetToRecalculate();
+        }
+    }
+
+    /// <summary>
+    /// Shows a witness of the <see cref="rangeAnalysis"/>, as the link of the banner does, and remembers it as the witness that the player viewed
+    /// (<see cref="RangeAnalysis.viewedWitness"/>). A witness without full chests is the base scenario: the sheet shows the nominal state.
+    /// </summary>
+    public void ShowWitness(ChestScenario witness) {
+        if (witness.fullChests.Count == 0) {
+            ShowNominal();
+        }
+        else {
+            ShowScenario(witness);
+        }
+
+        if (rangeAnalysis != null) {
+            rangeAnalysis.viewedWitness = witness;
+        }
+    }
+
+    /// <summary>
+    /// Replaces the shown scenario with its evaluation by the <see cref="rangeAnalysis"/>, if the sheet still shows it: with the unbalanced links
+    /// if it is unbalanced, or without them if it is balanced.
+    /// </summary>
+    internal void ApplyScenarioEvaluation(ChestScenario? evaluated) {
+        if (evaluated is { analysed: true } && scenario?.SameState(evaluated) == true) {
+            SetScenario(evaluated);
+        }
+    }
+
     // For deserialization
     private ProductionTable(ModelObject owner) : base(owner) {
         if (owner is not RecipeRow) {
@@ -479,23 +635,63 @@ match:
         Setup(allRecipes, allLinks, []);
         SolverModel model = new(allRecipes, allLinks);
 
+        if (!rangeAnalysisEnabled) {
+            scenario = null;
+            history.Clear();
+        }
+        else {
+            // An edit never switches the view: after an edit of the chests, the shown and the viewed scenarios keep their full chests,
+            // with the new amounts.
+            if (scenario != null) {
+                scenario = WithCurrentChests(scenario);
+            }
+
+            List<ChestScenario> viewed = [];
+
+            foreach (ChestScenario old in history) {
+                if (WithCurrentChests(old) is ChestScenario current && !viewed.Exists(current.SameState)) {
+                    viewed.Add(current.SameState(scenario) ? scenario! : current); // null-forgiving: SameState(null) is false.
+                }
+            }
+
+            history.Clear();
+            history.AddRange(viewed);
+        }
+
         for (int i = 0; i < allRecipes.Count; i++) {
             var recipe = allRecipes[i];
             model.columnNames[i] = recipe.SolverName;
             model.columnCosts[i] = recipe.BaseCost;
 
-            if (recipe.fixedBuildings > 0f) {
+            if (recipe.fixedBuildings > 0f && !rangeAnalysisEnabled) {
                 model.fixedRecipesPerSecond[i] = (double)recipe.fixedBuildings / recipe.parameters.recipeTime;
             }
         }
 
         for (int i = 0; i < allLinks.Count; i++) {
             var link = allLinks[i];
-            model.rowMin[i] = link.algorithm == LinkAlgorithm.AllowOverConsumption ? double.NegativeInfinity : link.amount;
-            model.rowMax[i] = link.algorithm == LinkAlgorithm.AllowOverProduction ? double.PositiveInfinity : link.amount;
+            // In a scenario, a full chest has its minimum amount. Its link keeps the flags of the nominal amount, so it stays a constraint even
+            // when the minimum is 0, and it is not removed below.
+            float amount = ShownAmount(link);
+            model.rowMin[i] = link.algorithm == LinkAlgorithm.AllowOverConsumption ? double.NegativeInfinity : amount;
+            model.rowMax[i] = link.algorithm == LinkAlgorithm.AllowOverProduction ? double.PositiveInfinity : amount;
             model.rowNames[i] = link.goods.QualityName() + "_recipe";
             link.solverIndex = i;
             link.flags = link.amount > 0 ? ProductionLink.Flags.HasConsumption : link.amount < 0 ? ProductionLink.Flags.HasProduction : 0;
+        }
+
+        foreach (var link in links.Where(IsChest)) {
+            model.chests.Add(new SolverModel.Chest(((IProductionLink)link).solverIndex, link.rangeMin, link.amount, link));
+        }
+
+        if (scenario != null) {
+            // Allow the imbalances of the banner, so that the sheet shows them instead of accepting a small one within its tolerance, or
+            // describing it by other links in the diagnostics of an infeasible solve.
+            foreach (var imbalance in scenario.solveImbalances) {
+                if (FindSameLink(allLinks, imbalance.link) is IProductionLink link) {
+                    model.rowAllowedImbalance[link.solverIndex] = imbalance.amount;
+                }
+            }
         }
 
         for (int i = 0; i < allRecipes.Count; i++) {
@@ -558,6 +754,15 @@ match:
 
     public override async Task<string?> Solve(ProjectPage page) {
         SolverModel model = BuildSolverModel();
+        ChestScenario? builtScenario = scenario; // The scenario may change on the model thread while this solve runs in the background.
+
+        if (rangeAnalysisEnabled) {
+            rangeAnalysis ??= new RangeAnalysis();
+            rangeAnalysis.Update(RangeModel.Create(model), this, page);
+        }
+        else {
+            rangeAnalysis?.Stop();
+        }
 
         await page.owner.modelThreadSwitcher.SwitchToBackground();
 
@@ -580,6 +785,11 @@ match:
 
         if (solution.diagnosticsRan) {
             ApplyInfeasibilityDiagnostics(model, solution);
+        }
+
+        if (builtScenario != null) {
+            // The solve allowed these imbalances (rowAllowedImbalance), so it does not report them itself.
+            ApplyScenarioImbalances(model, builtScenario);
         }
 
         for (int i = 0; i < model.links.Count; i++) {
@@ -627,6 +837,32 @@ match:
             }
         }
 
+        MarkNotMatchedLinks(model, linkList);
+    }
+
+    /// <summary>
+    /// In an unbalanced scenario of the range analysis, marks the links that the analysis found unbalanced, like
+    /// <see cref="ApplyInfeasibilityDiagnostics"/> does.
+    /// </summary>
+    private static void ApplyScenarioImbalances(SolverModel model, ChestScenario scenario) {
+        List<IProductionLink> linkList = [];
+
+        foreach (var imbalance in scenario.imbalances) {
+            if (FindSameLink(model.links, imbalance.link) is IProductionLink link) {
+                // Added to what the infeasibility diagnostics found, if the solve needed them in addition to the allowed imbalance.
+                link.notMatchedFlow += imbalance.amount;
+                linkList.Add(link);
+            }
+        }
+
+        MarkNotMatchedLinks(model, linkList);
+    }
+
+    /// <summary>
+    /// Flags the links of <paramref name="linkList"/> with a non-zero <see cref="IProductionLink.notMatchedFlow"/> as not matched, and adds the
+    /// matching warnings to the recipes that use them and to the recipes of the nested tables that contain them.
+    /// </summary>
+    private static void MarkNotMatchedLinks(SolverModel model, List<IProductionLink> linkList) {
         foreach (var link in linkList) {
             if (link.notMatchedFlow == 0f) {
                 continue;

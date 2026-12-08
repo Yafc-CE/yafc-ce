@@ -73,6 +73,7 @@ public class SerializationTreeChangeDetection {
         [typeof(ProductionLink)] = new() {
             [nameof(ProductionLink.goods)] = typeof(IObjectWithQuality<Goods>),
             [nameof(ProductionLink.amount)] = typeof(float),
+            [nameof(ProductionLink.amountMin)] = typeof(float?),
             [nameof(ProductionLink.algorithm)] = typeof(LinkAlgorithm),
         },
         [typeof(Project)] = new() {

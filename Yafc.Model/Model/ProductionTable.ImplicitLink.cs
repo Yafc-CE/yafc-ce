@@ -4,6 +4,19 @@ namespace Yafc.Model;
 
 public partial class ProductionTable {
     /// <summary>
+    /// Returns <see langword="true"/> if two links from two builds of the sheet are the same link. Each build creates the implicit links again, so
+    /// they are compared by their goods and owners.
+    /// </summary>
+    internal static bool SameLink(IProductionLink? a, IProductionLink? b)
+        => a == b || (a is ImplicitLink x && b is ImplicitLink y && x.goods == y.goods && x.owner == y.owner && x.DisplayLink == y.DisplayLink);
+
+    /// <summary>
+    /// Returns the link of <paramref name="links"/>, from the current build of the sheet, that is the same link as <paramref name="link"/> from an
+    /// earlier build (see <see cref="SameLink"/>), or <see langword="null"/> if the sheet no longer has it.
+    /// </summary>
+    private static IProductionLink? FindSameLink(List<IProductionLink> links, IProductionLink link) => links.Find(l => SameLink(l, link));
+
+    /// <summary>
     /// An implicitly-created link, used to ensure synthetic recipes are properly connected to the rest of the production table.
     /// </summary>
     /// <param name="goods">The linked <see cref="IObjectWithQuality{T}"/>.</param>

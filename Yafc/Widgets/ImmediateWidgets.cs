@@ -427,6 +427,24 @@ public static class ImmediateWidgets {
         return evt;
     }
 
+    /// <summary>Draws a button displaying the icon belonging to a <see cref="FactorioObject"/>, like
+    /// <see cref="BuildFactorioObjectWithEditableAmount"/>, with an editable textbox that contains any text, such as a range of amounts.</summary>
+    /// <param name="text">The text to display.</param>
+    /// <param name="newText">If this returns <see cref="GoodsWithAmountEvent.TextEditing"/>, the text that the user entered.</param>
+    public static GoodsWithAmountEvent BuildFactorioObjectWithEditableText(this ImGui gui, IFactorioObjectWrapper? obj, string text, out string newText,
+        ButtonDisplayStyle buttonDisplayStyle, ObjectTooltipOptions tooltipOptions = default) {
+
+        using var group = gui.EnterGroup(default, RectAllocator.Stretch, spacing: 0f);
+        group.SetWidth(buttonDisplayStyle.Size);
+        GoodsWithAmountEvent evt = (GoodsWithAmountEvent)gui.BuildFactorioObjectButton(obj, buttonDisplayStyle, tooltipOptions);
+
+        if (gui.BuildTextInput(text, out newText, null, TextBoxDisplayStyle.FactorioObjectInput, true)) {
+            return GoodsWithAmountEvent.TextEditing;
+        }
+
+        return evt;
+    }
+
     /// <summary>
     /// Builds a selection list for the available qualities, assuming multiple qualities are available.
     /// </summary>

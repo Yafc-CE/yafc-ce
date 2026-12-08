@@ -91,7 +91,17 @@ public enum SchemeColor {
     TagColorBlueText,
     TagColorBlueTextFaint,
     TagColorBlueIcon,
-    TagColorBlueIconAlt
+    TagColorBlueIconAlt,
+    // Banner backgrounds: the light version for the base scenario, the strong one for a scenario that the player opened
+    BannerRed,
+    BannerOrange,
+    BannerOrangeStrong,
+    BannerGreen,
+    BannerGreenStrong,
+    BannerYellow,
+    BannerYellowStrong,
+    BannerGrey,
+    BannerGreyStrong
 }
 
 public enum SchemeColorGroup {

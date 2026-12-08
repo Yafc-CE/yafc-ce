@@ -930,7 +930,19 @@ public class ProductionLink(ProductionTable group, IObjectWithQuality<Goods> goo
 
     public IObjectWithQuality<Goods> goods { get; } = goods ?? throw new ArgumentNullException(nameof(goods), LSs.LoadErrorLinkedProductDoesNotExist);
     public float amount { get; set; }
+    /// <summary>
+    /// The smallest amount of this desired product in the range analysis mode (see <see cref="ProductionTable.rangeAnalysisEnabled"/>), when its
+    /// output chest is full. <see langword="null"/> means 0. The <see cref="amount"/> is the largest amount. This is ignored when the mode is off,
+    /// but it is kept, so switching the mode on again restores it. Use <see cref="rangeMin"/> to read the value in effect.
+    /// </summary>
+    public float? amountMin { get; set; }
     public LinkAlgorithm algorithm { get; set; }
+
+    /// <summary>
+    /// The smallest amount of this desired product in the range analysis mode: <see cref="amountMin"/>, limited to the range from 0 to
+    /// <see cref="amount"/>. Desired ingredients (negative amounts) have no range, so this is their <see cref="amount"/>.
+    /// </summary>
+    public float rangeMin => amount <= 0 ? amount : Math.Clamp(amountMin ?? 0, 0, amount);
     public UnitOfMeasure flowUnitOfMeasure => goods.target.flowUnitOfMeasure;
 
     // computed variables

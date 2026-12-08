@@ -687,6 +687,80 @@ public static partial class DataUtils {
         return amount is <= 1e15f and >= -1e15f;
     }
 
+    /// <summary>
+    /// Formats a range of amounts as "min–max", with the unit only after the maximum, like <see cref="FormatAmount"/>. If both are the same, this
+    /// formats one amount. <see cref="TryParseAmountRange"/> can read the result.
+    /// </summary>
+    public static string FormatAmountRange(float min, float max, UnitOfMeasure unit) {
+        if (min == max) {
+            return FormatAmount(max, unit);
+        }
+
+        var (multiplier, _) = Project.current == null ? (1f, null) : Project.current.ResolveUnitOfMeasure(unit);
+
+        return FormatAmountRaw(min, multiplier, null, FormatSpec) + "–" + FormatAmount(max, unit);
+    }
+
+    /// <summary>
+    /// Tries to parse a user-supplied range of production rates: two amounts separated by "..", "–" or "-", such as "0..2", "0.5–1k/m" or
+    /// "1-2", or a single amount. Each amount is parsed like <see cref="TryParseAmount"/>; a unit of time, belts or pipes after the maximum also
+    /// applies to a minimum without one. The amounts must not be negative, and the minimum must not be above the maximum.
+    /// </summary>
+    /// <param name="str">The string to parse.</param>
+    /// <param name="min">The parsed minimum, or <see langword="null"/> if the string is a single amount.</param>
+    /// <param name="max">The parsed maximum, or the single amount.</param>
+    /// <param name="unit">The unit that applies to the values.</param>
+    /// <returns><see langword="true"/> if the string could be parsed as a range or as a single amount.</returns>
+    public static bool TryParseAmountRange(string str, out float? min, out float max, UnitOfMeasure unit) {
+        min = null;
+        int separator = str.IndexOf("..", StringComparison.Ordinal);
+        int separatorLength = 2;
+
+        if (separator < 0) {
+            separator = str.IndexOf('–');
+            separatorLength = 1;
+        }
+
+        for (int i = 1; separator < 0 && i < str.Length; i++) {
+            // A minus sign at the start is a negative amount, and after an e it is an exponent (1e-3).
+            if (str[i] == '-' && str[i - 1] is not ('e' or 'E')) {
+                separator = i;
+            }
+        }
+
+        if (separator < 0) {
+            return TryParseAmount(str, out max, unit);
+        }
+
+        max = 0;
+        string minText = str[..separator];
+        string maxText = str[(separator + separatorLength)..];
+
+        // "1-60/m" means 1/m to 60/m, like FormatAmountRange writes it, and not 1 in the displayed unit.
+        if (RateUnit(minText).Length == 0) {
+            minText += RateUnit(maxText);
+        }
+
+        if (!TryParseAmount(minText, out float parsedMin, unit) || !TryParseAmount(maxText, out max, unit) || parsedMin < 0 || parsedMin > max) {
+            return false;
+        }
+
+        min = parsedMin;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Returns the unit of time, belts or pipes at the end of an amount typed by the user (such as "/m" in "1k/m"), or an empty string if it has
+    /// none. Other units (W, J, s, %) are not returned: a number without them already has the expected unit.
+    /// </summary>
+    private static string RateUnit(string amount) {
+        Match match = ParseAmountRegex().Match(amount.Replace(" ", ""));
+        string rateUnit = match.Success ? match.Groups[3].Value : "";
+
+        return rateUnit.StartsWith('/') || rateUnit is "b" or "B" or "p" or "P" ? rateUnit : "";
+    }
+
     public static void WriteException(this TextWriter writer, Exception ex) {
         writer.WriteLine("Exception: " + ex.Message);
         writer.WriteLine(ex.StackTrace);
