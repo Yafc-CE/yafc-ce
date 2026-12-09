@@ -1,4 +1,5 @@
-﻿using Xunit;
+﻿using Google.OrTools.LinearSolver;
+using Xunit;
 
 namespace Yafc.Model.Tests.Model;
 
@@ -92,6 +93,44 @@ public class SolverModelTests {
         Assert.Equal(2, solution.recipesPerSecond.Length);
         Assert.Equal(0.5, solution.recipesPerSecond[0], 1e-6);
         Assert.Equal(1, solution.recipesPerSecond[1], 1e-6);
+    }
+
+    // A loop of recipes from a Pyanodons sheet, reduced to the rows and columns that GLOP needs to fail: its presolve returns ABNORMAL (the dual
+    // values after the postsolve violate the tolerance), although the only solution, all recipes at 0, is easy to find without the presolve.
+    // The last two rows are the same link in opposite directions, like heating and cooling of molten salt.
+    [Fact]
+    public void Solve_FindsTheSolution_WhenGlopFailsAfterThePresolve() {
+        SolverModel model = CreateModel(8, 8);
+
+        for (int column = 0; column < 8; column++) {
+            model.columnNames[column] = "recipe" + column;
+            model.columnCosts[column] = column == 5 ? 6 : 1;
+        }
+
+        for (int row = 0; row < 8; row++) {
+            model.rowNames[row] = "link" + row;
+        }
+
+        (int row, int column, float amount)[] entries = [
+            (0, 2, -1), (0, 7, 1),
+            (1, 0, 1), (1, 3, -1),
+            (2, 0, -1), (2, 1, 1),
+            (3, 1, -1), (3, 2, 1),
+            (4, 3, 1), (4, 4, -100), (4, 5, 100),
+            (5, 4, 100), (5, 5, -150), (5, 6, -100),
+            (6, 6, -30), (6, 7, 500),
+            (7, 6, 30), (7, 7, -500),
+        ];
+
+        foreach (var (row, column, amount) in entries) {
+            model.AddCoefficient(row, column, amount);
+        }
+
+        SolverModel.Solution solution = model.Solve();
+
+        Assert.Equal(Solver.ResultStatus.OPTIMAL, solution.status);
+        Assert.False(solution.diagnosticsRan);
+        Assert.All(solution.recipesPerSecond, rps => Assert.Equal(0, rps, 1e-9));
     }
 
     [Fact]

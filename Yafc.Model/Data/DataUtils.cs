@@ -253,6 +253,14 @@ public static partial class DataUtils {
         return solver;
     }
 
+    /// <summary>
+    /// Makes a solver from <see cref="CreateSolver"/> solve without the presolve. GLOP's presolve can fail (ABNORMAL) on a model that GLOP solves
+    /// without it: the dual values that its postsolve computes can violate the tolerance.
+    /// </summary>
+    public static void DisablePresolve(this Solver solver)
+        // Setting the parameters replaces all earlier ones, so the relaxed parameters must be set again.
+        => _ = solver.SetSolverSpecificParametersAsString(solverParameters + " use_preprocessing:false");
+
     public static Solver.ResultStatus TrySolveWithDifferentSeeds(this Solver solver) {
         for (int i = 0; i < 3; i++) {
             Stopwatch time = Stopwatch.StartNew();
