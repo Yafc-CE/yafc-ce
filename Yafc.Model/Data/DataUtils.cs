@@ -254,8 +254,8 @@ public static partial class DataUtils {
     }
 
     /// <summary>
-    /// Makes a solver from <see cref="CreateSolver"/> solve without the presolve. GLOP's presolve can fail (ABNORMAL) on a model that GLOP solves
-    /// without it: the dual values that its postsolve computes can violate the tolerance.
+    /// Makes a solver from <see cref="CreateSolver"/> solve without the presolve. GLOP's presolve can fail on a model that GLOP solves without it:
+    /// the dual values that its postsolve computes can violate the tolerance (ABNORMAL), or the presolved model can look infeasible (INFEASIBLE).
     /// </summary>
     public static void DisablePresolve(this Solver solver)
         // Setting the parameters replaces all earlier ones, so the relaxed parameters must be set again.

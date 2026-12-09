@@ -133,6 +133,49 @@ public class SolverModelTests {
         Assert.All(solution.recipesPerSecond, rps => Assert.Equal(0, rps, 1e-9));
     }
 
+    // A Pyanodons sheet with one goal, reduced to the recipes and links that GLOP needs to fail: after its presolve, the model looks infeasible
+    // (INFEASIBLE), although GLOP solves it exactly without the presolve. Link 1 has only production, so it is not a constraint; links 6 and 7
+    // are the same link in opposite directions, like heating and cooling of molten salt.
+    [Fact]
+    public void Solve_FindsTheSolution_WhenThePresolveReportsAFeasibleModelAsInfeasible() {
+        SolverModel model = CreateModel(10, 8);
+        float[] costs = [0.27625f, 6.4049997f, 0.8825f, 6.2400007f, 6.4975f, 6.0724998f, 7.245f, 54.300003f, 5.1349998f, 3.7150002f];
+
+        for (int column = 0; column < 10; column++) {
+            model.columnNames[column] = "recipe" + column;
+            model.columnCosts[column] = costs[column];
+        }
+
+        for (int row = 0; row < 8; row++) {
+            model.rowNames[row] = "link" + row;
+        }
+
+        model.rowMin[0] = 1;
+        model.rowMax[0] = 1;
+        model.rowMin[1] = double.NegativeInfinity;
+        model.rowMax[1] = double.PositiveInfinity;
+
+        // In the order in which the sheet adds them.
+        (int row, int column, float amount)[] entries = [
+            (0, 0, 1), (2, 0, -1), (2, 1, 5), (3, 1, -150), (1, 2, 1), (5, 2, -3), (1, 3, 2), (4, 4, 600), (4, 5, 200), (3, 6, 100),
+            (7, 6, 30), (6, 6, -30), (6, 7, 500), (5, 7, 66.666664f), (7, 7, -500), (4, 8, -800), (2, 8, -1), (4, 9, -350),
+        ];
+
+        foreach (var (row, column, amount) in entries) {
+            model.AddCoefficient(row, column, amount);
+        }
+
+        SolverModel.Solution solution = model.Solve();
+
+        Assert.Equal(Solver.ResultStatus.OPTIMAL, solution.status);
+        Assert.False(solution.diagnosticsRan);
+        double[] expected = [1, 0.2, 0.4, 0, 0, 0, 0.3, 0.018, 0, 0];
+
+        for (int column = 0; column < 10; column++) {
+            Assert.Equal(expected[column], solution.recipesPerSecond[column], 1e-6);
+        }
+    }
+
     [Fact]
     public void Solve_IgnoresRowsWithInfiniteBounds() {
         SolverModel model = CreateModel(2, 1);

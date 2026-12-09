@@ -116,7 +116,7 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
     }
 
     /// <summary>
-    /// Solves this model, without the presolve if the solver fails numerically with it. If it has no solution, this reports the likely cause by solving it again, with slack variables added to the rows that
+    /// Solves this model, without the presolve if the solver finds no solution with it. If it has no solution, this reports the likely cause by solving it again, with slack variables added to the rows that
     /// could be the reason (see <see cref="ProductionTable.GetInfeasibilityCandidates"/>).
     /// </summary>
     public Solution Solve() {
@@ -151,8 +151,8 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
 
         var result = solver.Solve();
 
-        if (result == Solver.ResultStatus.ABNORMAL) {
-            // A numerical failure, not a model without a solution. The diagnostics below also solve without the presolve.
+        if (result is not Solver.ResultStatus.FEASIBLE and not Solver.ResultStatus.OPTIMAL) {
+            // The presolve can fail numerically (ABNORMAL), or make a feasible model look infeasible. The diagnostics below also solve without it.
             solver.DisablePresolve();
             result = solver.Solve();
         }
