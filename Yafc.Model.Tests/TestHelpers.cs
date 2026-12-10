@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Yafc.Model.Tests;
@@ -55,4 +56,35 @@ internal sealed class CountingModelThreadSwitcher : IModelThreadSwitcher {
         events.Add(SwitchEvent.Foreground);
         return default;
     }
+}
+
+/// <summary>
+/// Counts the solves of production tables, which switch to the background once each. While <see cref="hold"/> is set, a solve waits in the
+/// background until <see cref="Release"/>.
+/// </summary>
+internal sealed class HoldingModelThreadSwitcher : IModelThreadSwitcher, IModelThreadSwitchAwaitable, IModelThreadSwitchAwaiter {
+    private Action held;
+
+    public int solves { get; private set; }
+    public bool hold { get; set; }
+
+    public ModelThreadSwitch SwitchToBackground() {
+        solves++;
+        return hold ? new ModelThreadSwitch(this) : default;
+    }
+
+    public ModelThreadSwitch SwitchToForeground() => default;
+
+    /// <summary>Continues the solve that waits. Later solves do not wait, because this clears <see cref="hold"/>.</summary>
+    public void Release() {
+        Action continuation = held;
+        held = null;
+        hold = false;
+        continuation();
+    }
+
+    IModelThreadSwitchAwaiter IModelThreadSwitchAwaitable.GetAwaiter() => this;
+    bool IModelThreadSwitchAwaiter.IsCompleted => false;
+    void IModelThreadSwitchAwaiter.GetResult() { }
+    void INotifyCompletion.OnCompleted(Action continuation) => held = continuation;
 }

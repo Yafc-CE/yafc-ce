@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
@@ -432,6 +433,30 @@ public class ProductionTableRangeTests {
         Assert.True(slower.IsWorseThan(slow));
         Assert.False(slow.IsWorseThan(slower));
         Assert.False(scenario(false, 0.4 - (ShareLp.Noise / 2)).IsWorseThan(slow)); // Within the noise of the solver.
+    }
+
+    [Fact]
+    public async Task ShowScenario_SolvesTheActivePageAgain() {
+        Sheet sheet = CreateSheet();
+        _ = await SolveAndAnalyse(sheet);
+        sheet.page.SetActive();
+        List<bool> changes = [];
+        sheet.page.contentChanged += changes.Add;
+
+        sheet.table.ShowChestAlone(sheet.a);
+
+        Assert.Contains(false, changes); // A solve reports a change that is not only visual.
+    }
+
+    [Fact]
+    public async Task Analysis_ReportsItsResultToThePage() {
+        Sheet sheet = CreateSheet();
+        List<bool> changes = [];
+        sheet.page.contentChanged += changes.Add;
+
+        _ = await SolveAndAnalyse(sheet);
+
+        Assert.Contains(true, changes); // The banner is drawn again with the result.
     }
 
     [Fact]
