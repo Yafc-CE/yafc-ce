@@ -90,9 +90,7 @@ public partial class Project : ModelObject {
         UpdatePageMapping();
         base.ThisChanged(visualOnly);
 
-        foreach (var page in pages) {
-            page.SetToRecalculate();
-        }
+        SetToRecalculate(pages);
 
         metaInfoChanged?.Invoke();
     }
@@ -230,9 +228,12 @@ public partial class Project : ModelObject {
     internal static string GenerateAutosavePath(string filename, int saveIndex)
         => $"{Path.Combine(Path.GetDirectoryName(filename) ?? "", Path.GetFileNameWithoutExtension(filename))}-autosave-{saveIndex}.yafc";
 
-    public void RecalculateDisplayPages() {
-        foreach (var page in displayPages) {
-            FindPage(page)?.SetToRecalculate();
+    public void RecalculateDisplayPages() => SetToRecalculate(displayPages.Select(FindPage).WhereNotNull());
+
+    /// <summary>Makes <paramref name="pages"/> stale. The pages of a group share their solve state, so an active group is solved once.</summary>
+    private static void SetToRecalculate(IEnumerable<ProjectPage> pages) {
+        foreach (SolveState solveState in pages.Select(p => p.solveState).Distinct()) {
+            solveState.SetToRecalculate();
         }
     }
 

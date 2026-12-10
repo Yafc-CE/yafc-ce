@@ -886,7 +886,7 @@ public enum LinkAlgorithm {
 }
 
 /// <summary>
-/// Represents an object that can be treated by the solver as one link from a production table.
+/// Represents an object that can be treated by the solver as one link from a production table or a <see cref="PageGroup"/>.
 /// An <see cref="IProductionLink"/> may or may not be visible to the user, and may or may not be saved in the project file.
 /// </summary>
 public interface IProductionLink {
@@ -900,12 +900,16 @@ public interface IProductionLink {
     /// </summary>
     internal HashSet<ISolverRow> capturedRecipes { get; }
     internal float notMatchedFlow { get; set; }
-    ProductionTable owner { get; }
+    /// <summary>
+    /// The table that owns this link, or <see langword="null"/> for a <see cref="GroupLink"/>, which links the pages of a <see cref="PageGroup"/>.
+    /// </summary>
+    ProductionTable? owner { get; }
     IEnumerable<string> LinkWarnings { get; }
     internal float linkFlow { set; }
 
     /// <summary>
-    /// The link that should be displayed when the user requests a link summary; <see langword="null"/> for a link that the user does not see.
+    /// The link that should be displayed when the user requests a link summary; <see langword="null"/> for a <see cref="GroupLink"/> and for
+    /// a link that the user does not see.
     /// </summary>
     ProductionLink? DisplayLink { get; }
 }
@@ -930,7 +934,8 @@ public class ProductionLink(ProductionTable group, IObjectWithQuality<Goods> goo
         HasConsumption = 1 << 2,
         HasProduction = 1 << 3,
         /// <summary>
-        /// The links of a nested table have unmatched production/consumption. These unmatched products are not captured by this link.
+        /// The links of a nested table, or of a page if this is a link of its group, have unmatched production/consumption. These unmatched products are
+        /// not captured by this link.
         /// </summary>
         /// <remarks> This info was taken from ProductionTableView#dropDownContent.</remarks>
         ChildNotMatched = 1 << 4,

@@ -42,8 +42,8 @@ internal sealed class FuelConversion(RecipeRow row, ISolverRow rowColumn, IObjec
     public IProductionLink? spentFuelLink => spentFuel is null ? null : links.products[0, spentFuel.quality];
 
     /// <summary>
-    /// Whether the table makes or gets the <see cref="burnedFuel"/>, so the row burns it before the fuels that it imports. A link without any
-    /// supply counts as no link, as it does in the solver.
+    /// Whether the table or its <see cref="PageGroup"/> makes or gets the <see cref="burnedFuel"/>, so the row burns it before the fuels that it
+    /// imports. A link without any supply counts as no link, as it does in the solver.
     /// </summary>
     private bool isSupplied => fuelLink?.flags.HasFlags(ProductionLink.Flags.HasProduction) ?? false;
 

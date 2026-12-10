@@ -8,13 +8,13 @@ using Yafc.Core;
 namespace Yafc.Model;
 
 /// <summary>
-/// Describes the linear program that <see cref="ProductionTable.Solve"/> asks the solver to solve. It has one column (variable) for each
+/// Describes the linear program that solves one page, or all pages of a <see cref="PageGroup"/>. It has one column (variable) for each
 /// <see cref="ISolverRow"/>, which is the number of recipe runs per second, and one row (constraint) for each <see cref="IProductionLink"/>,
 /// which constrains the production minus the consumption of the linked goods. The columns and rows are numbered in the order of
 /// <see cref="recipes"/> and <see cref="links"/>.
 /// </summary>
 /// <remarks>
-/// This is not an immutable snapshot: <see cref="recipes"/> and <see cref="links"/> are the live objects of the production table, and the
+/// This is not an immutable snapshot: <see cref="recipes"/> and <see cref="links"/> are the live objects of the production tables, and the
 /// infeasibility diagnostics of <see cref="Solve"/> read them, and the costs in the <see cref="CostAnalysis"/>. So <see cref="Solve"/> must only run
 /// where the model that built this object may be read. Background work that outlasts changes of the model has to copy the numbers it needs first.
 /// </remarks>
@@ -273,7 +273,7 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
 
         // Adds a slack variable, for cost of the goods per unit, that lets the link have unmet consumption (negative) or unneeded production.
         void addSlack(IProductionLink link, bool negative) {
-            if (link.DisplayLink is null) {
+            if (link is FuelEnergyLink) {
                 // The user cannot see the energy link of a row with several fuels. The slack on the links of its fuels can balance it.
                 return;
             }

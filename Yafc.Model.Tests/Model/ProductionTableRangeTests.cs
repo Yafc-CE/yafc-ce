@@ -564,6 +564,19 @@ public class ProductionTableRangeTests {
     }
 
     [Fact]
+    public async Task JoiningAGroup_StopsTheAnalysisAndTheScenario() {
+        Sheet sheet = CreateSheet();
+        _ = await AnalyseAndShowWitness(sheet);
+
+        _ = CreatePageGroup(sheet.page);
+        await sheet.page.SolvePage();
+
+        Assert.Null(sheet.table.scenario);
+        Assert.Empty(sheet.table.scenarioHistory);
+        Assert.Equal(RangeAnalysisStatus.Waiting, sheet.table.rangeAnalysis!.result.status);
+    }
+
+    [Fact]
     public async Task GeneralCase_ModelOfTheSheetAgreesWithBruteForce() {
         // A minimum above 0, a desired ingredient (a constant row) and a constant link in a nested table.
         Sheet sheet = CreateSheet();

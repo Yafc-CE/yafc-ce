@@ -132,7 +132,7 @@ public class ProductionLinkSummaryScreen : PseudoScreen, INavigationTarget, ICom
         .Concat(row.FuelsInformation.Select(e => e.Link))
         .WhereNotNull()
         .Where(e => e.goods == link.goods)
-        .Any(e => parents.Contains(e.owner));
+        .Any(e => e.owner != null && parents.Contains(e.owner));
 
     public override void Build(ImGui gui) {
         BuildHeader(gui, LSs.LinkSummary);

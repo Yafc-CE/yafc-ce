@@ -56,10 +56,11 @@ public sealed partial class ProductionTable : ProjectPageContents, IComparer<Pro
     /// product of the root table is an output chest that may be full (its amount is <see cref="ProductionLink.rangeMin"/>) or requesting (its
     /// <see cref="ProductionLink.amount"/>), fixed building counts are ignored, and <see cref="rangeAnalysis"/> looks for combinations of full
     /// chests that the sheet cannot balance. It is not saved and not recorded in the undo history.
+    /// The mode is always off while the page is in a <see cref="PageGroup"/>, but the page keeps the value for when it leaves the group.
     /// </summary>
     [SkipSerialization]
     public bool rangeAnalysisEnabled {
-        get;
+        get => field && owner is not ProjectPage { group: not null };
         set {
             if (field != value) {
                 field = value;
@@ -614,7 +615,7 @@ match:
             }
             else {
                 _ = flowDict.TryGetValue(link.goods, out flowParams);
-                if (Math.Abs(flowParams.prod - flowParams.cons) > 1e-8f && link.owner.owner is RecipeRow recipe && recipe.owner.FindLink(link.goods, out var parent)) {
+                if (Math.Abs(flowParams.prod - flowParams.cons) > 1e-8f && FindParentLink(link.goods, out IProductionLink? parent)) {
                     parent.flags |= ProductionLink.Flags.ChildNotMatched | ProductionLink.Flags.LinkNotMatched;
                 }
             }
@@ -732,7 +733,7 @@ match:
             var link = allLinks[i];
             // In a scenario, a full chest has its minimum amount. Its link keeps the flags of the nominal amount, so it stays a constraint even
             // when the minimum is 0, and it is not removed below.
-            float amount = link.owner.ShownAmount(link);
+            float amount = link.owner?.ShownAmount(link) ?? link.amount;
             model.rowMin[i] = link.algorithm == LinkAlgorithm.AllowOverConsumption ? double.NegativeInfinity : amount;
             model.rowMax[i] = link.algorithm == LinkAlgorithm.AllowOverProduction ? double.PositiveInfinity : amount;
             model.rowNames[i] = link.goods.QualityName() + "_recipe";
@@ -793,9 +794,12 @@ match:
             link.notMatchedFlow = 0f;
 
             if (!link.flags.HasFlags(ProductionLink.Flags.HasProductionAndConsumption)) {
-                if (!link.flags.HasFlagAny(ProductionLink.Flags.HasProductionAndConsumption) && !link.owner.HasDisabledRecipeReferencing(link.goods)) {
-                    _ = link.owner.RecordUndo(true).links.Remove((link as ProductionLink)!); // null-forgiving: removing null from a non-null collection is a no-op.
-                    link.owner.RebuildLinkMap();
+                // A link of a group is not saved, so there is nothing to remove.
+                if (link.owner is ProductionTable owner && !link.flags.HasFlagAny(ProductionLink.Flags.HasProductionAndConsumption)
+                    && !owner.HasDisabledRecipeReferencing(link.goods)) {
+
+                    _ = owner.RecordUndo(true).links.Remove((link as ProductionLink)!); // null-forgiving: removing null from a non-null collection is a no-op.
+                    owner.RebuildLinkMap();
                 }
 
                 link.flags |= ProductionLink.Flags.LinkNotMatched;
@@ -896,6 +900,11 @@ match:
         // Everything below updates the model, so it runs on the foreground thread, whether or not the solver needed the infeasibility diagnostics.
         await page.owner.modelThreadSwitcher.SwitchToForeground();
 
+        // The page joined a group during this solve, and the group solves it now.
+        if (page.group != null) {
+            return page.modelError;
+        }
+
         return ApplySolution(model, solution, builtScenario, out string? error) ? FinishSolve(error) : error;
     }
 
@@ -948,7 +957,7 @@ match:
     /// Updates this root table after <see cref="ApplySolution"/> updated its recipes and links, and returns the error to report for its page.
     /// </summary>
     /// <param name="modelError">The error that <see cref="ApplySolution"/> returned.</param>
-    private string? FinishSolve(string? modelError) {
+    internal string? FinishSolve(string? modelError) {
         bool builtCountExceeded = CheckBuiltCountExceeded();
 
         CalculateFlow(null);
@@ -1008,7 +1017,7 @@ match:
             }
 
             link.flags |= ProductionLink.Flags.LinkNotMatched | ProductionLink.Flags.LinkRecursiveNotMatched;
-            RecipeRow? ownerRecipe = link.owner.owner as RecipeRow;
+            RecipeRow? ownerRecipe = link.owner?.owner as RecipeRow;
 
             while (ownerRecipe != null) {
                 if (link.notMatchedFlow > 0f) {
@@ -1139,25 +1148,31 @@ match:
         return (sources, [.. splits.Distinct()]);
     }
 
+    /// <summary>
+    /// Finds the link of <paramref name="goods"/> that the recipes of this table use: the link of this table, or of the closest table that contains
+    /// it, or of the group of the page.
+    /// </summary>
     public bool FindLink(IObjectWithQuality<Goods> goods, [MaybeNullWhen(false)] out IProductionLink link) {
         if (goods == null) {
             link = null;
             return false;
         }
 
-        var searchFrom = this;
+        return linkMap.TryGetValue(goods, out link) || FindParentLink(goods, out link);
+    }
 
-        while (true) {
-            if (searchFrom.linkMap.TryGetValue(goods, out link)) {
-                return true;
-            }
-
-            if (searchFrom.owner is RecipeRow row) {
-                searchFrom = row.owner;
-            }
-            else {
+    /// <summary>
+    /// Finds the link of <paramref name="goods"/> outside this table: the link of the closest table that contains it, or of the group of the page.
+    /// </summary>
+    private bool FindParentLink(IObjectWithQuality<Goods> goods, [MaybeNullWhen(false)] out IProductionLink link) {
+        switch (owner) {
+            case RecipeRow row:
+                return row.owner.FindLink(goods, out link);
+            case ProjectPage { group: PageGroup group }:
+                return group.FindLink(goods, out link);
+            default:
+                link = null;
                 return false;
-            }
         }
     }
 

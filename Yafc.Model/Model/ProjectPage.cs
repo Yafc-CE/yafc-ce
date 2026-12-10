@@ -28,12 +28,14 @@ public class ProjectPage : ModelObject<Project> {
     [SkipSerialization]
     public PageGroup? group => groupGuid is Guid guid ? owner.pageGroups.Find(g => g.guid == guid) : null;
 
-    private readonly SolveState solveState;
+    /// <summary>The solve state of this page, or of its group, which solves all its pages together.</summary>
+    internal SolveState solveState => group?.solveState ?? field;
     public event Action<bool>? contentChanged;
 
     public ProjectPage(Project project, Type contentType, Guid guid = default) : base(project) {
         this.guid = guid == default ? Guid.NewGuid() : guid;
-        solveState = new SolveState(project, () => active, SolveContent, ReportSolved);
+        // If the page joins a group during its own solve, the group solves it from then on.
+        solveState = new SolveState(project, () => active && group == null, SolveContent, ReportSolved);
         this.contentType = contentType;
         content = Activator.CreateInstance(contentType, this) as ProjectPageContents
             ?? throw new ArgumentException($"{nameof(contentType)} must derive from {nameof(ProjectPageContents)}", nameof(contentType));
@@ -91,7 +93,7 @@ public class ProjectPage : ModelObject<Project> {
         modelError = error;
     }
 
-    private void ReportSolved() => contentChanged?.Invoke(false);
+    internal void ReportSolved() => contentChanged?.Invoke(false);
 }
 
 public abstract class ProjectPageContents(ModelObject page) : ModelObject<ModelObject>(page) {

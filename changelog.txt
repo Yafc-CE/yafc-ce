@@ -26,7 +26,7 @@ Date:
         - Fix the Legacy Summary keeping old amounts: an edit of it now updates the amounts of pages that changed earlier, and undoing a change of a multiplier restores the amounts.
         - Fix recipes showing the quality science packs that they use as not linked, when they are linked implicitly.
     Internal changes:
-        - Add page groups to the project files. Nothing in the user interface creates them yet.
+        - Add page groups to the project files. The pages of a group are solved as one model. Nothing in the user interface creates them yet.
 ----------------------------------------------------------------------------------------------------------------------
 Version: 2.22.0
 Date: 30 December 2026

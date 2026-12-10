@@ -57,6 +57,25 @@ public partial class ProductionTableFuelTests {
     }
 
     [Fact]
+    public async Task Solve_FuelFromAnotherPageOfTheGroup_IsBurnedBeforeAnUnlinkedFuel() {
+        Project project = LuaDependentTestHelper.GetProjectForLua();
+        (ProductionTable table, ProjectPage page) = ProductionTableTestHelper.CreatePage(project);
+        RecipeRow row = AddSmelter(table, "canister", "coal");
+        _ = CreateLink(table, "plate", 1f);
+        (ProductionTable coalTable, ProjectPage coalPage) = ProductionTableTestHelper.CreatePage(project);
+        _ = AddRow(coalTable, "dig-coal", null, "assembling-machine-e1");
+        _ = CreatePageGroup(page, coalPage);
+
+        await page.RunSolveJob();
+
+        Assert.Null(page.modelError);
+        AssertFuels(row, ("canister", 0f), ("coal", 0.1875f));
+        _ = Assert.IsType<GroupLink>(row.FuelsInformation.Last().Link);
+        AssertFlow(table, "coal", -0.1875f);
+        AssertFlow(coalTable, "coal", 0.1875f);
+    }
+
+    [Fact]
     public async Task Solve_LinkedFuelWithoutSupply_CountsAsUnlinked() {
         (ProductionTable table, ProjectPage page) = CreatePage();
         RecipeRow row = AddSmelter(table, "coal", "canister");

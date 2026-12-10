@@ -67,6 +67,21 @@ public class PageGroupTests {
     }
 
     [Fact]
+    public void RangeAnalysisEnabled_IsOffWhileThePageIsInAGroup() {
+        (Project project, ProjectPage first, _) = CreateProject();
+        ProductionTable table = (ProductionTable)first.content;
+        table.rangeAnalysisEnabled = true;
+
+        project.SetPageGroup(first, new PageGroup(project));
+
+        Assert.False(table.rangeAnalysisEnabled);
+
+        project.SetPageGroup(first, null);
+
+        Assert.True(table.rangeAnalysisEnabled);
+    }
+
+    [Fact]
     public void SetPageGroup_OfAPageThatIsNotAProductionPage_Throws() {
         (Project project, _, _) = CreateProject();
         ProjectPage summary = new(project, typeof(Summary));
