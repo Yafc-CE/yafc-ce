@@ -149,8 +149,13 @@ internal static class BalanceProver {
             return new StageAResult(StageAStatus.NotProven, null, null, bound, stallingGoals);
         }
 
-        progress?.Invoke(new StageAResult(StageAStatus.Slowdown, witness, new StateDescription(witnessSolution, false, witnessShare, []),
-            double.PositiveInfinity, stallingGoals));
+        // Without a stall found, the goals that can stall are either none, or unknown because the solver failed for a goal. Only in the first case
+        // is the witness known to be a slowdown before Describe checks it.
+        if (stallingGoals is []) {
+            progress?.Invoke(new StageAResult(StageAStatus.Slowdown, witness, new StateDescription(witnessSolution, false, witnessShare, []),
+                double.PositiveInfinity, stallingGoals));
+        }
+
         bool[] minimal = MinimiseSlowdown(model, real, shares, witness, witnessShare, token);
         // If the solver failed for a goal in FindStall, the goal may stall in the witness.
         StateDescription description = Describe(model, real, cone, shares, minimal, stallingGoals);
