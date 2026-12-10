@@ -16,7 +16,6 @@ public abstract class WindowUtility(Padding padding) : Window(padding) {
         }
 
         this.parent = parent;
-        parent?.ChildWindow = this;
 
         contentSize = new Vector2(width, 0);
         // Perform initial layout to dynamically calculate necessary window height.
@@ -41,6 +40,7 @@ public abstract class WindowUtility(Padding padding) : Window(padding) {
 
         surface = new UtilityWindowDrawingSurface(this);
         base.Create();
+        parent?.AddChildWindow(this);
     }
 
     protected internal override void SizeChanged() {
@@ -48,10 +48,15 @@ public abstract class WindowUtility(Padding padding) : Window(padding) {
         base.SizeChanged();
     }
 
+    internal override void FocusGained() {
+        // Move this window to the end of the list, so the parent brings the child window that was used last to the front.
+        parent?.RemoveChildWindow(this);
+        parent?.AddChildWindow(this);
+        base.FocusGained();
+    }
+
     protected internal override void Close() {
-        if (parent != null && !parent.closed) {
-            parent.ChildWindow = null;
-        }
+        parent?.RemoveChildWindow(this);
         base.Close();
         parent = null;
     }
