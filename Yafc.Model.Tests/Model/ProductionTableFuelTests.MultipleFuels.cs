@@ -202,7 +202,7 @@ public partial class ProductionTableFuelTests {
 
         string error = await table.Solve(page);
 
-        Assert.Equal(LSs.ProductionTableCostsIgnored.L(), error);
+        Assert.Equal(LSs.ProductionTableLeastImbalance.L(), error);
         Assert.True(coal.flags.HasFlag(ProductionLink.Flags.LinkRecursiveNotMatched));
         Assert.False(row.fuelEnergyLink!.flags.HasFlag(ProductionLink.Flags.LinkRecursiveNotMatched));
         Assert.True(row.warningFlags.HasFlag(WarningFlags.DeadlockCandidate));

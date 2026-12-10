@@ -135,7 +135,7 @@ public class ProductionTableTests {
     }
 
     [Fact]
-    public async Task Solve_ReportsCostsIgnoredBeforeBuiltCount_WhenOverproductionIsRequired() {
+    public async Task Solve_ReportsLeastImbalanceBeforeBuiltCount_WhenOverproductionIsRequired() {
         Project project = LuaDependentTestHelper.GetProjectForLua(InfeasibleLinkLua);
 
         Goods dummy3 = Database.items.all.Single(g => g.name == "dummy_3");
@@ -163,7 +163,7 @@ public class ProductionTableTests {
 
         Assert.True(producer.parameters.warningFlags.HasFlag(WarningFlags.OverproductionRequired));
         Assert.True(producer.parameters.warningFlags.HasFlag(WarningFlags.ExceedsBuiltCount));
-        Assert.Equal(LSs.ProductionTableCostsIgnored.L(), error);
+        Assert.Equal(LSs.ProductionTableLeastImbalance.L(), error);
     }
 
     [Fact]
