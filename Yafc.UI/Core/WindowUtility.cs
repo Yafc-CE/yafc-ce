@@ -16,9 +16,7 @@ public abstract class WindowUtility(Padding padding) : Window(padding) {
         }
 
         this.parent = parent;
-        if (parent != null) {
-            parent.ChildWindow = this;
-        }
+        parent?.ChildWindow = this;
 
         contentSize = new Vector2(width, 0);
         // Perform initial layout to dynamically calculate necessary window height.

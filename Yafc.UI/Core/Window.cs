@@ -42,7 +42,16 @@ public abstract class Window : IDisposable {
 
     public event OnFocusLost? onFocusLost;
 
-    public Window? ChildWindow { get; set; }
+    public Window? ChildWindow {
+        get;
+        set {
+            // Because there can only be a single child window, always close the previous one if it's still open first.
+            if (value != null) {
+                field?.Close();
+            }
+            field = value;
+        }
+    }
 
     internal void Create() {
         if (surface is null) {
@@ -171,7 +180,7 @@ public abstract class Window : IDisposable {
         Ui.UnregisterWindow(this);
     }
 
-    private void Focus() {
+    public void Focus() {
         if (window != IntPtr.Zero) {
             SDL.SDL_RaiseWindow(window);
             SDL.SDL_RestoreWindow(window);
