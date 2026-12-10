@@ -48,6 +48,8 @@ public abstract class Window : IDisposable {
 
     public event OnFocusLost? onFocusLost;
 
+    internal Window? parent { get; private protected set; }
+
     /// <summary>The open child windows. The one that had the focus most recently is last.</summary>
     private readonly List<Window> childWindows = [];
 
@@ -75,7 +77,7 @@ public abstract class Window : IDisposable {
 
         _ = SDL.SDL_SetRenderDrawBlendMode(surface.renderer, SDL.SDL_BlendMode.SDL_BLENDMODE_BLEND);
         id = SDL.SDL_GetWindowID(window);
-        Ui.CloseWindowOfType(GetType());
+        Ui.CloseWindowOfType(GetType(), parent);
         Ui.RegisterWindow(id, this);
         visible = true;
     }
