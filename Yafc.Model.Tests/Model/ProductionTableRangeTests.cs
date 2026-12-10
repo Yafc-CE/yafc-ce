@@ -1,6 +1,8 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -430,13 +432,45 @@ public class ProductionTableRangeTests {
         Sheet sheet = CreateSheet();
         _ = await SolveAndAnalyse(sheet);
         Assert.NotNull(sheet.table.rangeAnalysis!.finishedResult);
+        // The new analysis of this small sheet may finish while Solve runs, so the model thread runs only when the test lets it.
+        QueueingModelThreadSwitcher switcher = new();
+        sheet.project.modelThreadSwitcher = switcher;
 
         sheet.a.amount = 2;
-        _ = await sheet.table.Solve(sheet.page);
+        Task<string> solve = sheet.table.Solve(sheet.page);
 
         Assert.Null(sheet.table.rangeAnalysis.finishedResult); // The banner shows "Analysing…" until the new analysis has a witness.
-        await sheet.table.rangeAnalysis.task;
+        await switcher.RunUntil(solve);
+        await switcher.RunUntil(sheet.table.rangeAnalysis.task);
         Assert.NotNull(sheet.table.rangeAnalysis.finishedResult);
+    }
+
+    /// <summary>
+    /// Queues the work that switches to the model thread, and runs it only in <see cref="RunUntil"/>, like the UI thread runs it between frames.
+    /// </summary>
+    private sealed class QueueingModelThreadSwitcher : IModelThreadSwitcher, IModelThreadSwitchAwaitable, IModelThreadSwitchAwaiter {
+        private readonly ConcurrentQueue<Action> queue = new();
+
+        public ModelThreadSwitch SwitchToBackground() => default;
+        public ModelThreadSwitch SwitchToForeground() => new(this);
+
+        /// <summary>Runs the queued work until <paramref name="task"/> completes.</summary>
+        public async Task RunUntil(Task task) {
+            while (!task.IsCompleted) {
+                while (queue.TryDequeue(out Action continuation)) {
+                    continuation();
+                }
+
+                await Task.Delay(1);
+            }
+
+            await task;
+        }
+
+        IModelThreadSwitchAwaiter IModelThreadSwitchAwaitable.GetAwaiter() => this;
+        bool IModelThreadSwitchAwaiter.IsCompleted => false;
+        void IModelThreadSwitchAwaiter.GetResult() { }
+        void INotifyCompletion.OnCompleted(Action continuation) => queue.Enqueue(continuation);
     }
 
     [Fact]
