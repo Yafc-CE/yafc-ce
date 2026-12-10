@@ -163,10 +163,7 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
             constraints[row].SetCoefficient(vars[column], amount);
         }
 
-        for (int i = 0; i < vars.Length; i++) {
-            objective.SetCoefficient(vars[i], columnCosts[i]);
-        }
-
+        SetCostObjective(objective, vars);
         Solver.ResultStatus result = solver.Solve();
 
         if (result is not Solver.ResultStatus.FEASIBLE and not Solver.ResultStatus.OPTIMAL) {
@@ -179,58 +176,66 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
             logger.Information("Solver returned {presolveResult} with the presolve, and {result} without it", presolveResult, result);
         }
 
-        bool diagnosticsRan = false;
+        if (result is Solver.ResultStatus.FEASIBLE or Solver.ResultStatus.OPTIMAL) {
+            return ReadSolution(result, vars, constraints, [], diagnosticsRan: false);
+        }
+
+        objective.Clear();
+        (List<IProductionLink> deadlocks, List<IProductionLink> splits) = ProductionTable.GetInfeasibilityCandidates(recipes);
         (Variable? positive, Variable? negative)[] slackVars = new (Variable? positive, Variable? negative)[links.Count];
 
-        if (result is not Solver.ResultStatus.FEASIBLE and not Solver.ResultStatus.OPTIMAL) {
-            diagnosticsRan = true;
-            objective.Clear();
-            (List<IProductionLink> deadlocks, List<IProductionLink> splits) = ProductionTable.GetInfeasibilityCandidates(recipes);
-
-            // Solution does not exist. Adding slack variables to find the reason
-            foreach (IProductionLink link in deadlocks) {
-                // Adding negative slack to possible deadlocks (loops)
-                Constraint constraint = constraints[link.solverIndex];
-                float cost = MathF.Abs(link.goods.target.Cost());
-                Variable negativeSlack = solver.MakeNumVar(0d, double.PositiveInfinity, "negative-slack." + link.goods.QualityName());
-                constraint.SetCoefficient(negativeSlack, cost);
-                objective.SetCoefficient(negativeSlack, 1f);
-                slackVars[link.solverIndex].negative = negativeSlack;
-            }
-
-            foreach (IProductionLink link in splits) {
-                // Adding positive slack to splits
-                float cost = MathF.Abs(link.goods.target.Cost());
-                Constraint constraint = constraints[link.solverIndex];
-                Variable positiveSlack = solver.MakeNumVar(0d, double.PositiveInfinity, "positive-slack." + link.goods.QualityName());
-                constraint.SetCoefficient(positiveSlack, -cost);
-                objective.SetCoefficient(positiveSlack, 1f);
-                slackVars[link.solverIndex].positive = positiveSlack;
-            }
-
-            result = solver.Solve();
-
-            logger.Information("Solver finished with result {result}", result);
+        // Solution does not exist. Adding slack variables to find the reason
+        foreach (IProductionLink link in deadlocks) {
+            // Adding negative slack to possible deadlocks (loops)
+            Constraint constraint = constraints[link.solverIndex];
+            float cost = MathF.Abs(link.goods.target.Cost());
+            Variable negativeSlack = solver.MakeNumVar(0d, double.PositiveInfinity, "negative-slack." + link.goods.QualityName());
+            constraint.SetCoefficient(negativeSlack, cost);
+            objective.SetCoefficient(negativeSlack, 1f);
+            slackVars[link.solverIndex].negative = negativeSlack;
         }
 
-        if (result is not Solver.ResultStatus.FEASIBLE and not Solver.ResultStatus.OPTIMAL) {
-            return new Solution(result, diagnosticsRan);
+        foreach (IProductionLink link in splits) {
+            // Adding positive slack to splits
+            float cost = MathF.Abs(link.goods.target.Cost());
+            Constraint constraint = constraints[link.solverIndex];
+            Variable positiveSlack = solver.MakeNumVar(0d, double.PositiveInfinity, "positive-slack." + link.goods.QualityName());
+            constraint.SetCoefficient(positiveSlack, -cost);
+            objective.SetCoefficient(positiveSlack, 1f);
+            slackVars[link.solverIndex].positive = positiveSlack;
         }
 
-        double?[] positiveSlackValues = new double?[links.Count];
-        double?[] negativeSlackValues = new double?[links.Count];
+        result = solver.Solve();
+        logger.Information("Solver finished with result {result}", result);
 
-        if (diagnosticsRan) {
-            for (int i = 0; i < slackVars.Length; i++) {
-                (Variable? posSlack, Variable? negSlack) = slackVars[i];
+        if (result is not Solver.ResultStatus.FEASIBLE and not Solver.ResultStatus.OPTIMAL) {
+            return new Solution(result, true);
+        }
 
-                if (posSlack is not null && posSlack.BasisStatus() != Solver.BasisStatus.AT_LOWER_BOUND) {
-                    positiveSlackValues[i] = posSlack.SolutionValue();
-                }
+        return ReadSolution(result, vars, constraints, slackVars, diagnosticsRan: true);
+    }
 
-                if (negSlack is not null && negSlack.BasisStatus() != Solver.BasisStatus.AT_LOWER_BOUND) {
-                    negativeSlackValues[i] = negSlack.SolutionValue();
-                }
+    private void SetCostObjective(Objective objective, Variable[] vars) {
+        for (int i = 0; i < vars.Length; i++) {
+            objective.SetCoefficient(vars[i], columnCosts[i]);
+        }
+    }
+
+    private static Solution ReadSolution(Solver.ResultStatus result, Variable[] vars, Constraint[] constraints,
+        (Variable? positive, Variable? negative)[] slackVars, bool diagnosticsRan) {
+
+        double?[] positiveSlackValues = new double?[constraints.Length];
+        double?[] negativeSlackValues = new double?[constraints.Length];
+
+        for (int i = 0; i < slackVars.Length; i++) {
+            (Variable? posSlack, Variable? negSlack) = slackVars[i];
+
+            if (posSlack is not null && posSlack.BasisStatus() != Solver.BasisStatus.AT_LOWER_BOUND) {
+                positiveSlackValues[i] = posSlack.SolutionValue();
+            }
+
+            if (negSlack is not null && negSlack.BasisStatus() != Solver.BasisStatus.AT_LOWER_BOUND) {
+                negativeSlackValues[i] = negSlack.SolutionValue();
             }
         }
 
