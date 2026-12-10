@@ -28,7 +28,7 @@ Date:
         - Update the cost analysis to price each recipe with its fastest building unlocked at the current milestones, using that building's speed, size, energy and pollution together. If none is unlocked, the slowest building is used. Buildings with -100% speed, like Py farms, use their slowest module if none of their modules is unlocked yet. Pumps, generators, reactors and agricultural towers use their real speed too, and an agricultural tower's size includes its field. Mining still assumes speed 1.
         - Add a search box to the Milestones panel and the Milestone editor, to quickly find milestones in long lists.
         - Hold Ctrl in a recipe tooltip to see how its cost is broken down, including the building and fuel it is priced with, and also Shift to see that breakdown at the current milestones.
-        - Add a page error when a page cannot be solved exactly. YAFC then ignores recipe costs, so all results on that page are unreliable.
+        - Add a page error when a page cannot be solved exactly. YAFC then shows the cheapest solution with the smallest imbalance. If it cannot find one, it ignores recipe costs, and all results on that page are unreliable.
         - Update an open tooltip when Ctrl or Shift is pressed or released, such as the object's type name that Ctrl shows, instead of only when the mouse moves to another object.
         - Add buttons to copy, cut and paste a recipe or nested table, to move or duplicate it within a page, to another page, or to another project.
         - Add Ctrl+C, Ctrl+X and Ctrl+V to copy, cut and paste the recipe or nested table under the mouse.
