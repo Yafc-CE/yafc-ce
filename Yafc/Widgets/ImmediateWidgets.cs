@@ -419,7 +419,10 @@ public static class ImmediateWidgets {
         }
 
         if (allowScroll && gui.action == ImGuiAction.MouseScroll && gui.ConsumeEvent(gui.lastRect)) {
-            float digit = MathF.Pow(10, MathF.Floor(MathF.Log10(amount.Value) - 2f));
+            // The step is a hundredth of the size of the amount, rounded down to a power of 10; an amount of 0 steps like an amount of 1. The
+            // logarithm of 0 or of a negative amount would make the step and the new amount NaN.
+            float size = amount.Value == 0 ? 1 : MathF.Abs(amount.Value);
+            float digit = MathF.Pow(10, MathF.Floor(MathF.Log10(size) - 2f));
             amount.Value = MathF.Round((amount.Value / digit) + gui.actionParameter) * digit;
             return GoodsWithAmountEvent.TextEditing;
         }
