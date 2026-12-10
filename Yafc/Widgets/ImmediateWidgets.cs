@@ -419,7 +419,9 @@ public static class ImmediateWidgets {
         }
 
         if (allowScroll && gui.action == ImGuiAction.MouseScroll && gui.ConsumeEvent(gui.lastRect)) {
-            float digit = MathF.Pow(10, MathF.Floor(MathF.Log10(amount.Value) - 2f));
+            // Step by about 1% of the amount's magnitude; treat 0 as 1 so Log10 stays finite.
+            float size = amount.Value == 0 ? 1 : MathF.Abs(amount.Value);
+            float digit = MathF.Pow(10, MathF.Floor(MathF.Log10(size) - 2f));
             amount.Value = MathF.Round((amount.Value / digit) + gui.actionParameter) * digit;
             return GoodsWithAmountEvent.TextEditing;
         }
