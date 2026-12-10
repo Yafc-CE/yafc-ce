@@ -84,6 +84,7 @@ public class SerializationTreeChangeDetection {
             [nameof(Project.sharedModuleTemplates)] = typeof(List<ProjectModuleTemplate>),
             [nameof(Project.yafcVersion)] = typeof(string),
             [nameof(Project.pages)] = typeof(List<ProjectPage>),
+            [nameof(Project.pageGroups)] = typeof(List<PageGroup>),
             [nameof(Project.displayPages)] = typeof(List<Guid>),
         },
         [typeof(ProjectSettings)] = new() {
@@ -133,6 +134,11 @@ public class SerializationTreeChangeDetection {
             [nameof(ProjectPage.scroll)] = typeof(float?),
             [nameof(ProjectPage.contentType)] = typeof(Type),
             [nameof(ProjectPage.content)] = typeof(ProjectPageContents),
+            [nameof(ProjectPage.groupGuid)] = typeof(Guid?),
+        },
+        [typeof(PageGroup)] = new() {
+            [nameof(PageGroup.guid)] = typeof(Guid),
+            [nameof(PageGroup.name)] = typeof(string),
         },
         [typeof(Summary)] = new() {
             [nameof(Summary.showOnlyIssues)] = typeof(bool),

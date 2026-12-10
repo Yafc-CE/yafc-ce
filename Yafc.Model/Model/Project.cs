@@ -22,6 +22,7 @@ public partial class Project : ModelObject {
     public List<ProjectModuleTemplate> sharedModuleTemplates { get; } = [];
     public string? yafcVersion { get; set; }
     public List<ProjectPage> pages { get; } = [];
+    public List<PageGroup> pageGroups { get; } = [];
     public List<Guid> displayPages { get; } = [];
     private readonly Dictionary<Guid, ProjectPage> pagesByGuid = [];
     public int hiddenPages { get; private set; }
@@ -259,7 +260,29 @@ public partial class Project : ModelObject {
         _ = this.RecordUndo();
         _ = pages.Remove(page);
         _ = displayPages.Remove(page.guid);
+        RemoveEmptyGroups();
     }
+
+    /// <summary>
+    /// Moves a production page of this project to <paramref name="group"/>, which is added to the project if it is new, or out of its group if
+    /// <paramref name="group"/> is <see langword="null"/>. A group that has no pages left is removed.
+    /// </summary>
+    public void SetPageGroup(ProjectPage page, PageGroup? group) {
+        if (page.content is not ProductionTable) {
+            throw new ArgumentException("Only production pages can be in a group.", nameof(page));
+        }
+
+        _ = this.RecordUndo();
+        page.RecordUndo().groupGuid = group?.guid;
+
+        if (group != null && !pageGroups.Contains(group)) {
+            pageGroups.Add(group);
+        }
+
+        RemoveEmptyGroups();
+    }
+
+    private void RemoveEmptyGroups() => pageGroups.RemoveAll(g => !g.pages.Any());
 
     /// <summary>
     /// Get the page that is visually next (i.e. to the right of the current selected page on the tab bar)

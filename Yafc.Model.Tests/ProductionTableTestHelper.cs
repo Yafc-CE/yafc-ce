@@ -14,6 +14,20 @@ internal static class ProductionTableTestHelper {
         return ((ProductionTable)page.content, page);
     }
 
+    /// <summary>Creates a group of <paramref name="pages"/>, which are pages of one project.</summary>
+    public static PageGroup CreatePageGroup(params ProjectPage[] pages) {
+        Project project = pages[0].owner;
+        PageGroup group = new(project);
+
+        foreach (ProjectPage page in pages) {
+            project.SetPageGroup(page, group);
+        }
+
+        project.undo.FlushPendingChanges();
+
+        return group;
+    }
+
     /// <summary>
     /// Adds a recipe to the table. Unless the test selects another crafter, every row uses the same electric crafter, so the rate of a fixed
     /// number of buildings does not depend on the crafter that would be selected automatically.

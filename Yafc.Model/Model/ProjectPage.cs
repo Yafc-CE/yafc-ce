@@ -17,6 +17,16 @@ public class ProjectPage : ModelObject<Project> {
     public bool deleted { get; private set; }
     [SkipSerialization]
     public bool canDelete => contentType != typeof(Summary);
+    /// <summary>
+    /// The <see cref="PageGroup.guid"/> of the group of this page, or <see langword="null"/>. Use <see cref="Project.SetPageGroup"/> to change it for
+    /// a page of the project.
+    /// </summary>
+    public Guid? groupGuid { get; set; }
+    /// <summary>
+    /// Gets the group of this page, or <see langword="null"/> if it is not in a group.
+    /// </summary>
+    [SkipSerialization]
+    public PageGroup? group => groupGuid is Guid guid ? owner.pageGroups.Find(g => g.guid == guid) : null;
 
     private readonly SolveState solveState;
     public event Action<bool>? contentChanged;

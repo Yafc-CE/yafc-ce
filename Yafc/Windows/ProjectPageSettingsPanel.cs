@@ -154,7 +154,11 @@ public class ProjectPageSettingsPanel : PseudoScreen {
             ErrorListPanel.Show(collector);
         }
 
-        serializedCopy?.GenerateNewGuid();
+        if (serializedCopy != null) {
+            serializedCopy.GenerateNewGuid();
+            serializedCopy.groupGuid = null; // A copy is a variant of the page, so it is not in the group.
+        }
+
         return serializedCopy;
     }
 
@@ -231,6 +235,7 @@ public class ProjectPageSettingsPanel : PseudoScreen {
         ProjectPage? page = ShareString.Decode<ProjectPage>(SDL.SDL_GetClipboardText(), project, collector);
 
         if (page != null) {
+            page.groupGuid = null; // The groups of the project that exported the page are not imported.
             var existing = project.FindPage(page.guid);
             if (existing != null) {
                 MessageBox.Show(choice => {
