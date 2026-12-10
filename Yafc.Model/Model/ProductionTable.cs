@@ -671,36 +671,59 @@ match:
         List<ISolverRow> allRecipes = [];
         List<IProductionLink> allLinks = [];
         Setup(allRecipes, allLinks, []);
-        SolverModel model = new(allRecipes, allLinks);
+        UpdateScenarios();
+        SolverModel model = CreateSolverModel(allRecipes, allLinks, rangeAnalysisEnabled);
 
+        foreach (ProductionLink link in links.Where(IsChest)) {
+            model.chests.Add(new SolverModel.Chest(((IProductionLink)link).solverIndex, link.rangeMin, link.amount, link));
+        }
+
+        return model;
+    }
+
+    /// <summary>
+    /// Updates the shown and the viewed scenarios after an edit, or forgets them if the range analysis mode is off.
+    /// </summary>
+    private void UpdateScenarios() {
         if (!rangeAnalysisEnabled) {
             scenario = null;
             history.Clear();
+
+            return;
         }
-        else {
-            // An edit never switches the view: after an edit of the chests, the shown and the viewed scenarios keep their full chests,
-            // with the new amounts.
-            if (scenario != null) {
-                scenario = WithCurrentChests(scenario);
-            }
 
-            List<ChestScenario> viewed = [];
-
-            foreach (ChestScenario old in history) {
-                if (WithCurrentChests(old) is ChestScenario current && !viewed.Exists(current.SameState)) {
-                    viewed.Add(current.SameState(scenario) ? scenario! : current); // null-forgiving: SameState(null) is false.
-                }
-            }
-
-            history.Clear();
-            history.AddRange(viewed);
+        // An edit never switches the view: after an edit of the chests, the shown and the viewed scenarios keep their full chests,
+        // with the new amounts.
+        if (scenario != null) {
+            scenario = WithCurrentChests(scenario);
         }
+
+        List<ChestScenario> viewed = [];
+
+        foreach (ChestScenario old in history) {
+            if (WithCurrentChests(old) is ChestScenario current && !viewed.Exists(current.SameState)) {
+                viewed.Add(current.SameState(scenario) ? scenario! : current); // null-forgiving: SameState(null) is false.
+            }
+        }
+
+        history.Clear();
+        history.AddRange(viewed);
+    }
+
+    /// <summary>
+    /// Creates the <see cref="SolverModel"/> of the recipes and links that <see cref="Setup"/> collected, and updates the links with the
+    /// recipes that use them. A link without production or without consumption does not constrain the solution, and is removed if nothing
+    /// refers to it anymore.
+    /// </summary>
+    /// <param name="ignoreFixedBuildings">If <see langword="true"/>, the fixed building counts do not fix the rates of the recipes.</param>
+    private static SolverModel CreateSolverModel(List<ISolverRow> allRecipes, List<IProductionLink> allLinks, bool ignoreFixedBuildings) {
+        SolverModel model = new(allRecipes, allLinks);
 
         for (int i = 0; i < allRecipes.Count; i++) {
             var recipe = allRecipes[i];
             model.columnNames[i] = recipe.SolverName;
 
-            if (recipe.fixedBuildings > 0f && !rangeAnalysisEnabled) {
+            if (recipe.fixedBuildings > 0f && !ignoreFixedBuildings) {
                 model.fixedRecipesPerSecond[i] = (double)recipe.fixedBuildings / recipe.parameters.recipeTime;
             }
         }
@@ -709,16 +732,12 @@ match:
             var link = allLinks[i];
             // In a scenario, a full chest has its minimum amount. Its link keeps the flags of the nominal amount, so it stays a constraint even
             // when the minimum is 0, and it is not removed below.
-            float amount = ShownAmount(link);
+            float amount = link.owner.ShownAmount(link);
             model.rowMin[i] = link.algorithm == LinkAlgorithm.AllowOverConsumption ? double.NegativeInfinity : amount;
             model.rowMax[i] = link.algorithm == LinkAlgorithm.AllowOverProduction ? double.PositiveInfinity : amount;
             model.rowNames[i] = link.goods.QualityName() + "_recipe";
             link.solverIndex = i;
             link.flags = link.amount > 0 ? ProductionLink.Flags.HasConsumption : link.amount < 0 ? ProductionLink.Flags.HasProduction : 0;
-        }
-
-        foreach (ProductionLink link in links.Where(IsChest)) {
-            model.chests.Add(new SolverModel.Chest(((IProductionLink)link).solverIndex, link.rangeMin, link.amount, link));
         }
 
         for (int i = 0; i < allRecipes.Count; i++) {
@@ -877,16 +896,24 @@ match:
         // Everything below updates the model, so it runs on the foreground thread, whether or not the solver needed the infeasibility diagnostics.
         await page.owner.modelThreadSwitcher.SwitchToForeground();
 
+        return ApplySolution(model, solution, builtScenario, out string? error) ? FinishSolve(error) : error;
+    }
+
+    /// <summary>
+    /// Updates the recipes and links of <paramref name="model"/> with its <paramref name="solution"/>.
+    /// </summary>
+    /// <param name="builtScenario">The scenario that the model was built for, if any.</param>
+    /// <param name="error">The error to report for every page of the model, or <see langword="null"/>.</param>
+    /// <returns><see langword="false"/> if there is no solution, so nothing was updated.</returns>
+    internal static bool ApplySolution(SolverModel model, SolverModel.Solution solution, ChestScenario? builtScenario, out string? error) {
         if (!solution.hasSolution) {
-            if (solution.status == Solver.ResultStatus.INFEASIBLE) {
-                return LSs.ProductionTableNoSolutionAndNoDeadlocks;
-            }
+            error = solution.status switch {
+                Solver.ResultStatus.INFEASIBLE => LSs.ProductionTableNoSolutionAndNoDeadlocks,
+                Solver.ResultStatus.ABNORMAL => LSs.ProductionTableNumericalErrors,
+                _ => LSs.ProductionTableUnexpectedError.L(solution.status),
+            };
 
-            if (solution.status == Solver.ResultStatus.ABNORMAL) {
-                return LSs.ProductionTableNumericalErrors;
-            }
-
-            return LSs.ProductionTableUnexpectedError.L(solution.status);
+            return false;
         }
 
         if (solution.diagnosticsRan) {
@@ -911,17 +938,23 @@ match:
             model.recipes[i].recipesPerSecond = solution.recipesPerSecond[i];
         }
 
+        // If the solve ignored the recipe costs, every result is unreliable.
+        error = !solution.diagnosticsRan ? null : solution.costsIgnored ? LSs.ProductionTableCostsIgnored : LSs.ProductionTableLeastImbalance;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Updates this root table after <see cref="ApplySolution"/> updated its recipes and links, and returns the error to report for its page.
+    /// </summary>
+    /// <param name="modelError">The error that <see cref="ApplySolution"/> returned.</param>
+    private string? FinishSolve(string? modelError) {
         bool builtCountExceeded = CheckBuiltCountExceeded();
 
         CalculateFlow(null);
 
-        if (solution.diagnosticsRan) {
-            // A model without an exact solution matters more than the built buildings. If the solve also ignored the costs, every result
-            // is unreliable.
-            return solution.costsIgnored ? LSs.ProductionTableCostsIgnored : LSs.ProductionTableLeastImbalance;
-        }
-
-        return builtCountExceeded ? LSs.ProductionTableRequiresMoreBuildings : null;
+        // A model without an exact solution matters more than the built buildings.
+        return modelError ?? (builtCountExceeded ? LSs.ProductionTableRequiresMoreBuildings : null);
     }
 
     /// <summary>

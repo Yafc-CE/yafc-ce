@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Google.OrTools.LinearSolver;
 using Xunit;
 using Yafc.I18n;
 using static Yafc.Model.Tests.ProductionTableTestHelper;
@@ -93,6 +94,23 @@ public class ProductionTableSolveTests {
         Assert.Equal(LSs.ProductionTableNumericalErrors.L(), error);
         // Solve returns on the model thread, also when it returns early.
         Assert.Equal([CountingModelThreadSwitcher.SwitchEvent.Background, CountingModelThreadSwitcher.SwitchEvent.Foreground], switcher.events);
+    }
+
+    // No known sheet makes the solver return these statuses, so this test only checks how they are reported.
+    [Fact]
+    public void ApplySolution_WithoutASolution_ReturnsTheErrorOfTheStatus() {
+        (ProductionTable table, _, _, _, _) = CreateAshSheet(LinkAlgorithm.Match, 0f, 10f, 3f);
+        SolverModel model = table.BuildSolverModel();
+
+        Assert.Equal(LSs.ProductionTableNoSolutionAndNoDeadlocks.L(), errorOf(Solver.ResultStatus.INFEASIBLE));
+        Assert.Equal(LSs.ProductionTableUnexpectedError.L(Solver.ResultStatus.UNBOUNDED), errorOf(Solver.ResultStatus.UNBOUNDED));
+
+        string errorOf(Solver.ResultStatus status) {
+            SolverModel.Solution solution = new(status, diagnosticsRan: true);
+            Assert.False(ProductionTable.ApplySolution(model, solution, builtScenario: null, out string error));
+
+            return error;
+        }
     }
 
     // The ash link is not part of a loop and "recipe" does not make two linked products, so the likely reasons do not explain the imbalance.
