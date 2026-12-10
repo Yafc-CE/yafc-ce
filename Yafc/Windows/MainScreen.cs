@@ -463,6 +463,8 @@ public partial class MainScreen : WindowMain, IKeyboardFocus, IProgress<(string,
 
     public override bool preventQuit => true;
 
+    protected override IKeyboardFocus? keyboardFocus => pseudoScreens.Count > 0 ? pseudoScreens[0] : this;
+
     protected override async void Close() {
         if (!saveConfirmationActive && project.unsavedChangesCount > 0 && !await ConfirmUnsavedChanges()) {
             return;

@@ -15,7 +15,6 @@ public class GlobalPreferencesScreen : WindowUtility, IKeyboardFocus {
     internal GlobalPreferencesScreen(Window parent, bool isOpenedFromWelcomeScreen) : base(ImGuiUtils.DefaultScreenPadding) {
         this.isOpenedFromWelcomeScreen = isOpenedFromWelcomeScreen;
         Create(LSs.GlobalPreferences, 50, parent);
-        _ = InputSystem.Instance.SetDefaultKeyboardFocus(this);
     }
     private bool IsValidFontFileExtension(string filepath) => filepath.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase) || filepath.EndsWith(".otf", StringComparison.OrdinalIgnoreCase);
 

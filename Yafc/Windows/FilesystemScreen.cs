@@ -30,7 +30,6 @@ public class FilesystemScreen : TaskWindow<string?>, IKeyboardFocus {
     private readonly Func<string, bool>? filter;
     private string? selectedResult;
     private bool resultValid;
-    private readonly IKeyboardFocus? previousFocus;
 
     public FilesystemScreen(string? header, string description, string button, string? location, Mode mode, string? defaultFileName,
         Window parent, Func<string, bool>? filter, string? extension, string? placeholder = null) {
@@ -45,7 +44,6 @@ public class FilesystemScreen : TaskWindow<string?>, IKeyboardFocus {
         entries = new VirtualScrollList<(EntryType type, string location)>(30f, new Vector2(float.PositiveInfinity, 1.5f), BuildElement);
         SetLocation(Directory.Exists(location) ? location : YafcLib.initialWorkDir);
         Create(header, 30f, parent);
-        previousFocus = InputSystem.Instance.SetDefaultKeyboardFocus(this);
     }
 
     protected override void BuildContents(ImGui gui) {
@@ -150,11 +148,6 @@ public class FilesystemScreen : TaskWindow<string?>, IKeyboardFocus {
         EntryType.CreateDirectory => (Icon.NewFolder, LSs.BrowserCreateDirectory),
         _ => (Icon.Settings, Path.GetFileName(data.location)),
     };
-
-    protected override void Close() {
-        _ = InputSystem.Instance.SetDefaultKeyboardFocus(previousFocus);
-        base.Close();
-    }
 
     private void BuildElement(ImGui gui, (EntryType type, string location) element, int index) {
         var (icon, elementText) = GetDisplay(element);

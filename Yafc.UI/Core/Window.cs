@@ -40,6 +40,11 @@ public abstract class Window : IDisposable {
     public virtual bool preventQuit => false;
     internal Window(Padding padding) => rootGui = new ImGui(Build, padding);
 
+    /// <summary>
+    /// Gets the object that receives the keys while this window has the focus, or <see langword="null"/> if this window does not use the keyboard.
+    /// </summary>
+    protected virtual IKeyboardFocus? keyboardFocus => this as IKeyboardFocus;
+
     public event OnFocusLost? onFocusLost;
 
     public Window? ChildWindow {
@@ -172,6 +177,9 @@ public abstract class Window : IDisposable {
     protected internal virtual void Close() {
         visible = false;
         closed = true;
+        // Take the focus away from a text box or scroll area, because it could be in this window.
+        InputSystem.Instance.SetKeyboardFocus(null);
+        InputSystem.Instance.ClearDefaultKeyboardFocus(keyboardFocus);
         ChildWindow?.Close();
         surface?.Dispose();
         SDL.SDL_DestroyWindow(window);
@@ -190,7 +198,11 @@ public abstract class Window : IDisposable {
 
     public virtual void FocusLost() => onFocusLost?.Invoke();
 
-    internal void FocusGained() => ChildWindow?.Focus();
+    internal void FocusGained() {
+        _ = InputSystem.Instance.SetDefaultKeyboardFocus(keyboardFocus);
+
+        ChildWindow?.Focus();
+    }
 
     public virtual void Minimized() { }
 
