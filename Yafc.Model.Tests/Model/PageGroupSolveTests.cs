@@ -135,6 +135,19 @@ public class PageGroupSolveTests {
         Assert.Equal(2, switcher.solves);
     }
 
+    [Fact]
+    public void Edit_OfAPageAndTheGroupTogether_SolvesTheGroupOnce() {
+        (GroupPages pages, HoldingModelThreadSwitcher switcher) = CreateGroupWithSwitcher();
+        pages.producerPage.SetActive();
+
+        pages.producer.RecordUndo().fixedBuildings = 20f;
+        pages.group.SetSettings(Ash(), LinkAlgorithm.AllowOverProduction, 0f);
+        pages.project.undo.FlushPendingChanges();
+
+        Assert.Equal(2, switcher.solves);
+        Assert.Equal(LinkAlgorithm.AllowOverProduction, GetGroupLink(pages.group, Ash()).algorithm);
+    }
+
     // The page left the group during the solve of the group, so the result of this solve must not overwrite the page.
     [Fact]
     public void SetPageGroup_LeavingDuringTheSolveOfTheGroup_IgnoresItsResult() {
@@ -345,6 +358,95 @@ public class PageGroupSolveTests {
         Assert.Equal(exchangedAsh / AshPerConsumerRun, pages.consumer.recipesPerSecond, 6);
     }
 
+    [Fact]
+    public void Solve_GroupGoal_IsRequestedFromTheGroup() {
+        GroupPages pages = CreateGroup();
+        pages.producer.fixedBuildings = 0f;
+        pages.producerPage.SetActive();
+
+        pages.group.SetSettings(Ash(), LinkAlgorithm.Match, 1.5f);
+        pages.project.undo.FlushPendingChanges();
+
+        Assert.Equal(1.5f / AshPerProducerRun, pages.producer.recipesPerSecond, 6);
+        Assert.Equal(0, pages.consumer.recipesPerSecond, 6);
+        Assert.Equal(1.5f, GetGroupLink(pages.group, Ash()).amount);
+    }
+
+    [Fact]
+    public void Solve_NegativeGroupGoal_IsImported() {
+        GroupPages pages = CreateGroup();
+        pages.group.SetSettings(Ash(), LinkAlgorithm.Match, -2f);
+
+        pages.producerPage.SetActive();
+
+        Assert.Equal(((10 * AshPerBuilding) + 2) / AshPerConsumerRun, pages.consumer.recipesPerSecond, 6);
+    }
+
+    // The producer makes 4.5 ash per second, but the consumer uses only 3.
+    [Theory]
+    [InlineData(LinkAlgorithm.Match, false)]
+    [InlineData(LinkAlgorithm.AllowOverProduction, true)]
+    public void Solve_GroupAlgorithm_DecidesWhetherTheGoodsMayBeOverproduced(LinkAlgorithm algorithm, bool solved) {
+        GroupPages pages = CreateGroup();
+        pages.consumer.fixedBuildings = 2f;
+        pages.group.SetSettings(Ash(), algorithm, 0f);
+
+        pages.producerPage.SetActive();
+
+        Assert.Equal(solved, pages.producerPage.modelError == null);
+        Assert.Equal(algorithm, GetGroupLink(pages.group, Ash()).algorithm);
+    }
+
+    // The group uses dummy_1 and does not make it, and nothing in it makes or uses wood.
+    [Theory]
+    [InlineData("dummy_1", 1f, "link-warning-no-production")]
+    [InlineData("wood", 1f, "link-warning-no-production")]
+    [InlineData("wood", -1f, "link-warning-no-consumption")]
+    public void Solve_GoalThatTheGroupCannotMeet_HasNoEffectAndWarns(string goodsName, float amount, string expectedKey) {
+        GroupPages pages = CreateGroup();
+        pages.group.SetSettings(GetGoods(goodsName), LinkAlgorithm.Match, amount);
+
+        pages.producerPage.SetActive();
+
+        Assert.Null(pages.producerPage.modelError);
+        GroupLink link = GetGroupLink(pages.group, GetGoods(goodsName));
+        Assert.True(link.goalHasNoEffect);
+        Assert.Equal([new LocalizableString0("yafc." + expectedKey).L()], link.LinkWarnings);
+    }
+
+    // The group only imports dummy_1, and nothing in it makes or uses wood, so a link algorithm without a goal has no effect on them.
+    [Fact]
+    public void Solve_LinkAlgorithmWithoutAGoal_DoesNotAddALinkOrAWarning() {
+        GroupPages pages = CreateGroup();
+        IObjectWithQuality<Goods> dummy1 = GetGoods("dummy_1");
+        IObjectWithQuality<Goods> wood = GetGoods("wood");
+        pages.group.SetSettings(dummy1, LinkAlgorithm.AllowOverConsumption, 0f);
+        pages.group.SetSettings(wood, LinkAlgorithm.AllowOverProduction, 0f);
+
+        pages.producerPage.SetActive();
+
+        GroupLink import = GetGroupLink(pages.group, dummy1);
+        Assert.False(import.isConstraint);
+        Assert.False(import.goalHasNoEffect);
+        Assert.Empty(import.LinkWarnings);
+        Assert.DoesNotContain(pages.group.links, l => l.goods == wood);
+        Assert.Equal(2, pages.group.goods.Count); // The settings stay for when the group makes and uses the goods.
+    }
+
+    // A group link explains why it is not matched, like a link of a page.
+    [Theory]
+    [InlineData(ProductionLink.Flags.ChildNotMatched, 0f, "link-warning-unmatched-nested-link")]
+    [InlineData(ProductionLink.Flags.LinkRecursiveNotMatched, -1f, "link-warning-negative-feedback")]
+    [InlineData(ProductionLink.Flags.LinkRecursiveNotMatched, 1f, "link-warning-needs-overproduction")]
+    public void LinkWarnings_OfALinkThatIsNotMatched_ExplainWhy(ProductionLink.Flags flag, float notMatchedFlow, string expectedKey) {
+        GroupPages pages = CreateGroup();
+        IProductionLink link = pages.group.AddLink(Ash());
+        link.flags = ProductionLink.Flags.HasProductionAndConsumption | ProductionLink.Flags.LinkNotMatched | flag;
+        link.notMatchedFlow = notMatchedFlow;
+
+        Assert.Equal([new LocalizableString0("yafc." + expectedKey).L()], link.LinkWarnings);
+    }
+
     // Each run of "recipe" imports 5 dummy_1 and 10 dummy_2, which no page makes. The ash of "recipe2" comes from the group's link, so it
     // imports nothing. The recipes cost 1 per run without their imports.
     [Fact]
@@ -356,6 +458,20 @@ public class PageGroupSolveTests {
 
         Assert.Equal(1d + (5 * 2) + (10 * 1), ColumnCost(model, pages.producer), 4);
         Assert.Equal(1d, ColumnCost(model, pages.consumer), 4);
+    }
+
+    // With overconsumption, the group imports the ash that the producer page does not make: each run of "recipe2" imports 10 ash, which costs
+    // 5 each, and each run of "recipe" saves 3 of them.
+    [Fact]
+    public void BuildGroupSolverModel_GroupLinkThatAllowsOverconsumption_CostsTheImportedGoods() {
+        GroupPages pages = CreateGroup();
+        SetCosts();
+        pages.group.SetSettings(Ash(), LinkAlgorithm.AllowOverConsumption, 0f);
+
+        SolverModel model = ProductionTable.BuildGroupSolverModel(pages.group, [pages.producerTable, pages.consumerTable]);
+
+        Assert.Equal(1d + (5 * 2) + (10 * 1) - (3 * 5), ColumnCost(model, pages.producer), 4);
+        Assert.Equal(1d + (10 * 5), ColumnCost(model, pages.consumer), 4);
     }
 
     private static void SetCosts() {

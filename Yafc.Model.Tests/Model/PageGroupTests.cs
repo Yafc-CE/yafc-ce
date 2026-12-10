@@ -67,6 +67,48 @@ public class PageGroupTests {
     }
 
     [Fact]
+    public void SetSettings_WithTheDefaultSettings_RemovesTheSettings() {
+        (Project project, _, _) = CreateProject();
+        PageGroup group = new(project);
+        IObjectWithQuality<Goods> goods = AnyGoods();
+        group.SetSettings(goods, LinkAlgorithm.AllowOverProduction, 1f);
+
+        group.SetSettings(goods, LinkAlgorithm.Match, 0f);
+
+        Assert.Empty(group.goods);
+    }
+
+    // An infinite or NaN goal cannot be saved.
+    [Theory]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    public void SetSettings_WithAGoalThatIsNotFinite_Throws(float amount) {
+        (Project project, _, _) = CreateProject();
+        PageGroup group = new(project);
+        IObjectWithQuality<Goods> goods = AnyGoods();
+
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => group.SetSettings(goods, LinkAlgorithm.Match, amount));
+        Assert.Empty(group.goods);
+    }
+
+    [Fact]
+    public void SetSettings_UndoRestoresTheOldSettings() {
+        (Project project, ProjectPage first, _) = CreateProject();
+        PageGroup group = CreatePageGroup(first);
+        IObjectWithQuality<Goods> goods = AnyGoods();
+        group.SetSettings(goods, LinkAlgorithm.AllowOverProduction, 1f);
+        project.undo.FlushPendingChanges();
+
+        group.SetSettings(goods, LinkAlgorithm.Match, 0f);
+        project.undo.FlushPendingChanges();
+        project.undo.PerformUndo();
+
+        GroupGoods settings = Assert.Single(group.goods);
+        Assert.Equal(LinkAlgorithm.AllowOverProduction, settings.algorithm);
+        Assert.Equal(1f, settings.amount);
+    }
+
+    [Fact]
     public void RangeAnalysisEnabled_IsOffWhileThePageIsInAGroup() {
         (Project project, ProjectPage first, _) = CreateProject();
         ProductionTable table = (ProductionTable)first.content;
@@ -95,6 +137,8 @@ public class PageGroupTests {
         (Project project, ProjectPage first, ProjectPage second) = CreateProject();
         PageGroup group = CreatePageGroup(first);
         group.name = "Nauvis";
+        IObjectWithQuality<Goods> goods = AnyGoods();
+        group.SetSettings(goods, LinkAlgorithm.AllowOverConsumption, -2f);
 
         (Project newProject, ErrorSeverity severity) = project.SaveAndLoad();
 
@@ -102,9 +146,28 @@ public class PageGroupTests {
         PageGroup newGroup = Assert.Single(newProject.pageGroups);
         Assert.Equal(group.guid, newGroup.guid);
         Assert.Equal("Nauvis", newGroup.name);
+        GroupGoods newGoods = Assert.Single(newGroup.goods);
+        Assert.Equal(goods.QualityName(), newGoods.goods.QualityName());
+        Assert.Equal(LinkAlgorithm.AllowOverConsumption, newGoods.algorithm);
+        Assert.Equal(-2f, newGoods.amount);
         Assert.Same(newGroup, newProject.pages.Single(p => p.guid == first.guid).group);
         Assert.Null(newProject.pages.Single(p => p.guid == second.guid).group);
     }
+
+    [Fact]
+    public void Load_SettingsOfGoodsThatDoNotExist_AreDropped() {
+        (Project project, ProjectPage first, _) = CreateProject();
+        PageGroup group = CreatePageGroup(first);
+        IObjectWithQuality<Goods> goods = AnyGoods();
+        group.SetSettings(goods, LinkAlgorithm.Match, 1f);
+
+        (Project newProject, ErrorSeverity severity) = project.SaveAndLoad(json => json.Replace(goods.target.typeDotName, "Item.does-not-exist"));
+
+        Assert.Empty(Assert.Single(newProject.pageGroups).goods);
+        Assert.Equal(ErrorSeverity.MajorDataLoss, severity);
+    }
+
+    private static IObjectWithQuality<Goods> AnyGoods() => Database.items.all.First().With(Quality.Normal);
 
     private static (Project project, ProjectPage first, ProjectPage second) CreateProject() {
         Project project = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Model.ProductionTableContentTests.lua");

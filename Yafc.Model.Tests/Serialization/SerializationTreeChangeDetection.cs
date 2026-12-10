@@ -139,6 +139,12 @@ public class SerializationTreeChangeDetection {
         [typeof(PageGroup)] = new() {
             [nameof(PageGroup.guid)] = typeof(Guid),
             [nameof(PageGroup.name)] = typeof(string),
+            [nameof(PageGroup.goods)] = typeof(List<GroupGoods>),
+        },
+        [typeof(GroupGoods)] = new() {
+            [nameof(GroupGoods.goods)] = typeof(IObjectWithQuality<Goods>),
+            [nameof(GroupGoods.algorithm)] = typeof(LinkAlgorithm),
+            [nameof(GroupGoods.amount)] = typeof(float),
         },
         [typeof(Summary)] = new() {
             [nameof(Summary.showOnlyIssues)] = typeof(bool),

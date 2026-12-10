@@ -26,6 +26,10 @@ public class PageGroup : ModelObject<Project> {
 
     public Guid guid { get; }
     public string name { get; set; } = "";
+    /// <summary>
+    /// The goods that have an algorithm or a goal in this group.
+    /// </summary>
+    public List<GroupGoods> goods { get; } = [];
 
     /// <summary>
     /// Gets the links of the group, from its last solve.
@@ -44,10 +48,32 @@ public class PageGroup : ModelObject<Project> {
     internal void ClearLinks() => linkMap.Clear();
 
     internal GroupLink AddLink(IObjectWithQuality<Goods> goods) {
-        GroupLink link = new(goods);
+        GroupLink link = new(goods, GetSettings(goods));
         linkMap.Add(goods, link);
 
         return link;
+    }
+
+    /// <summary>
+    /// Returns the settings of <paramref name="goods"/> in this group, or <see langword="null"/> if it has none.
+    /// </summary>
+    public GroupGoods? GetSettings(IObjectWithQuality<Goods> goods) => this.goods.Find(g => g.goods == goods);
+
+    /// <summary>
+    /// Sets the algorithm and the goal of <paramref name="goods"/> in this group. The default settings (<see cref="LinkAlgorithm.Match"/> and no
+    /// goal) are not stored.
+    /// </summary>
+    public void SetSettings(IObjectWithQuality<Goods> goods, LinkAlgorithm algorithm, float amount) {
+        if (!float.IsFinite(amount)) {
+            throw new ArgumentOutOfRangeException(nameof(amount), amount, "The goal of a group must be a finite number.");
+        }
+
+        _ = this.RecordUndo();
+        _ = this.goods.RemoveAll(g => g.goods == goods);
+
+        if (algorithm != LinkAlgorithm.Match || amount != 0) {
+            this.goods.Add(new GroupGoods(this, goods) { algorithm = algorithm, amount = amount });
+        }
     }
 
     protected internal override void ThisChanged(bool visualOnly) {
