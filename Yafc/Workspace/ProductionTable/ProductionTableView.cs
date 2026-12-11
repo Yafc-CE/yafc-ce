@@ -1822,8 +1822,7 @@ goodsHaveNoProduction:;
         ChestScenario? target = viewed ?? best;
         ChestScenario? worse = viewed != null && best != null && best.IsWorseThan(viewed) ? best : null;
         bool updating = analysis?.result.isRunning ?? true;
-        // The base scenario has no scenario object; the analysis describes it.
-        ChestScenario? described = shown ?? latest?.baseScenario ?? (target?.fullChests.Count == 0 ? target : null);
+        ChestScenario? described = shown ?? model.AnalysedBaseScenario();
         bool unbalanced;
 
         if (shown != null) {
@@ -1888,7 +1887,7 @@ goodsHaveNoProduction:;
         }
         else {
             // No unbalanced scenario (yet): the status of the analysis, which the button of the mode also shows.
-            var (status, hint, _) = DescribeRangeAnalysis(analysis?.result);
+            var (status, hint, _) = DescribeRangeAnalysis(model);
 
             if (analysis?.result.status is RangeAnalysisStatus.BalanceProven or RangeAnalysisStatus.BalanceNotProven) {
                 // Not in the hint itself: the tooltip of the mode button adds the hint of the mode, which already says this.
@@ -2020,7 +2019,7 @@ goodsHaveNoProduction:;
         }
 
         bool enabled = model.rangeAnalysisEnabled;
-        var (status, hint, color) = enabled ? DescribeRangeAnalysis(model.rangeAnalysis?.result)
+        var (status, hint, color) = enabled ? DescribeRangeAnalysis(model)
             : (LSs.RangeAnalysisOff, null, SchemeColor.BackgroundTextFaint);
         string tooltip = LSs.RangeAnalysis + ": " + status + (hint == null ? "" : "\n" + hint) + "\n\n" + LSs.RangeAnalysisHint + "\n\n"
             + (enabled ? LSs.RangeAnalysisClickToSwitchOff : LSs.RangeAnalysisClickToSwitchOn);
@@ -2043,8 +2042,10 @@ goodsHaveNoProduction:;
         }
     }
 
-    /// <summary>Returns the status of the analysis, its hint, and the color of the icon of the mode button.</summary>
-    private static (string text, string? hint, SchemeColor iconColor) DescribeRangeAnalysis(RangeAnalysisResult? result) {
+    /// <summary>Returns the status of the analysis of <paramref name="table"/>, its hint, and the color of the icon of the mode button.</summary>
+    private static (string text, string? hint, SchemeColor iconColor) DescribeRangeAnalysis(ProductionTable table) {
+        RangeAnalysisResult? result = table.rangeAnalysis?.result;
+
         switch (result?.status) {
             case null or RangeAnalysisStatus.Waiting:
                 return (LSs.RangeAnalysisWaiting, null, SchemeColor.BackgroundText);
@@ -2054,6 +2055,8 @@ goodsHaveNoProduction:;
                 return (LSs.RangeAnalysisStallFound, null, SchemeColor.Error);
             case RangeAnalysisStatus.SlowdownFound:
                 return (LSs.RangeAnalysisSlowdownFound, null, SchemeColor.WarningIcon);
+            case RangeAnalysisStatus.BalanceProven when !table.VariableChests().Any():
+                return (LSs.RangeAnalysisNoChests, LSs.RangeAnalysisNoChestsHint, SchemeColor.GreenIcon);
             case RangeAnalysisStatus.BalanceProven:
                 return (LSs.RangeAnalysisProven, LSs.RangeAnalysisProvenHint, SchemeColor.GreenIcon);
             case RangeAnalysisStatus.BalanceNotProven when result.noStallProven:
