@@ -29,6 +29,7 @@ Date:
         - Add a search box to the Milestones panel and the Milestone editor, to quickly find milestones in long lists.
         - Hold Ctrl in a recipe tooltip to see how its cost is broken down, including the building and fuel it is priced with, and also Shift to see that breakdown at the current milestones.
         - Add a page error when a page cannot be solved exactly. YAFC then shows the cheapest solution with the smallest imbalance. If it cannot find one, it ignores recipe costs, and all results on that page are unreliable.
+        - When no loop or split of goods explains why a page cannot be solved, for example with fixed building counts that do not fit together, mark the links that cannot be balanced instead of only showing an error.
         - Update an open tooltip when Ctrl or Shift is pressed or released, such as the object's type name that Ctrl shows, instead of only when the mouse moves to another object.
         - Add buttons to copy, cut and paste a recipe or nested table, to move or duplicate it within a page, to another page, or to another project.
         - Add Ctrl+C, Ctrl+X and Ctrl+V to copy, cut and paste the recipe or nested table under the mouse.
