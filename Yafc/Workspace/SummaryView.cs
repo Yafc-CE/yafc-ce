@@ -40,7 +40,9 @@ public class SummaryView : ProjectPageView<Summary> {
                     _ = gui.AllocateRect(0f, FirstColumnIconSize);
                 }
 
-                gui.BuildText(page.name);
+                if (gui.BuildLink(page.name)) {
+                    MainScreen.Instance.SetActivePage(page);
+                }
             }
         }
     }
