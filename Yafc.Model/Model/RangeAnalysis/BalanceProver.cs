@@ -51,7 +51,7 @@ internal sealed record StateDescription(StateSolution solution, bool stall, doub
 /// <summary>
 /// Stage A of the range analysis: finds a combination of full and requesting chests that the sheet cannot balance (an unbalanced state), or proves
 /// that there is none.
-/// See "Search for unbalanced scenarios (Stage A)" in Docs/OutputChestModeRFC.md.
+/// See "Search for unbalanced scenarios (Stage A)" in https://github.com/Yafc-CE/yafc-ce/issues/792.
 /// </summary>
 /// <remarks>
 /// <list type="number">
