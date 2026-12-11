@@ -154,7 +154,10 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
         if (result is not Solver.ResultStatus.FEASIBLE and not Solver.ResultStatus.OPTIMAL) {
             // The presolve can fail numerically (ABNORMAL), or make a feasible model look infeasible. The diagnostics below also solve without it.
             solver.DisablePresolve();
+            var presolveResult = result;
             result = solver.Solve();
+
+            logger.Information("Solver returned {presolveResult} with the presolve, and {result} without it", presolveResult, result);
         }
 
         bool diagnosticsRan = false;
