@@ -237,7 +237,98 @@ public class BalanceProverTests {
         _ = Assert.Throws<OperationCanceledException>(() => BalanceProver.Run(WasteConsumer(), null, cancellation.Token));
     }
 
+    // Two independent waste consumers: A stalls while B is full, and D while E is full. After a stall with one full chest only a stall in the base
+    // scenario is simpler, and D does not stall there, so the stall of A stays the witness.
+    [Fact]
+    public void TwoStallsWithOneFullChest_KeepTheFirstStall() {
+        RangeModelBuilder builder = new();
+        int a = AddWasteConsumer(builder, 1);
+        int d = AddWasteConsumer(builder, 1);
+        RangeModel model = builder.Build(Threshold);
+
+        StageAResult result = RangeModelBuilder.RunStageA(model);
+
+        Assert.Equal(StageAStatus.Stall, result.status);
+        Assert.Equal([true, false, true, true], result.witness);
+        Assert.Equal([a, d], result.stallingGoals);
+        Assert.Equal([a], result.description!.slowestGoals);
+    }
+
+    // Chest C needs X, which nothing makes, so C stalls even when all chests request: that is simpler than the stall of A with B full.
+    [Fact]
+    public void StallInTheBaseScenario_IsSimplerThanAStallWithOneFullChest() {
+        RangeModelBuilder builder = new();
+        _ = AddWasteConsumer(builder, 1);
+        int c = builder.Chest(0, 1);
+        int x = builder.Row();
+        builder.Column((c, 1), (x, -1));
+        RangeModel model = builder.Build(Threshold);
+
+        StageAResult result = RangeModelBuilder.RunStageA(model);
+
+        Assert.Equal(StageAStatus.Stall, result.status);
+        Assert.Equal([true, true, true], result.witness);
+        Assert.Equal([c], result.description!.slowestGoals);
+    }
+
+    // The waste of A can go to either B1 or B2, so A stalls only while both are full, and D likewise with E1 and E2. The minimisation of the
+    // stall of D stops when two chests must stay full, because it cannot be simpler than the stall of A.
+    [Fact]
+    public void StallThatNeedsAsManyFullChests_StopsItsMinimisationAtTheLimit() {
+        RangeModelBuilder builder = new();
+        int a = AddWasteConsumer(builder, 2);
+        int d = AddWasteConsumer(builder, 2);
+        RangeModel model = builder.Build(Threshold);
+        using Phase1Lp cone = BalanceProver.CreateCone(model);
+        bool[] dAlone = [false, false, false, true, false, false];
+        int[] order = [.. Enumerable.Range(0, 6)];
+
+        Assert.Null(BalanceProver.MinimiseStall(model, cone, d, dAlone, order, 2, CancellationToken.None));
+        Assert.Equal([true, true, true, true, false, false], BalanceProver.MinimiseStall(model, cone, d, dAlone, order, 3, CancellationToken.None));
+
+        StageAResult result = RangeModelBuilder.RunStageA(model);
+
+        Assert.Equal([true, false, false, true, true, true], result.witness);
+        Assert.Equal([a], result.description!.slowestGoals);
+    }
+
+    // Starvation (above) with the link of W allowing a shortage (AtMost) or a surplus (AtLeast): only the shortage removes the stall of B.
     [Theory]
+    [InlineData(nameof(RangeRowKind.AtLeast), true)]
+    [InlineData(nameof(RangeRowKind.AtMost), false)]
+    public void Starvation_IsAStallUnlessTheLinkAllowsAShortage(string kind, bool stall) {
+        RangeModelBuilder builder = new();
+        int a = builder.Chest(0, 2);
+        int b = builder.Chest(0, 1);
+        int w = builder.Row(Enum.Parse<RangeRowKind>(kind));
+        builder.Column((a, 1), (w, 0.5));
+        builder.Column((b, 1), (w, -1));
+        builder.Column((w, -1));
+        RangeModel model = builder.Build(Threshold);
+
+        Assert.Equal(stall ? StageAStatus.Stall : StageAStatus.Proven, RangeModelBuilder.RunStageA(model).status);
+    }
+
+    /// <summary>
+    /// Adds a waste consumer: a chest whose recipe makes a waste that only the given number of other chests can take (each can also be made
+    /// without it), so the first chest stalls while all of them are full.
+    /// </summary>
+    /// <returns>The row of the first chest.</returns>
+    private static int AddWasteConsumer(RangeModelBuilder builder, int consumers) {
+        int product = builder.Chest(0, 1);
+        int[] takers = [.. Enumerable.Range(0, consumers).Select(_ => builder.Chest(0, 1))];
+        int waste = builder.Row();
+        builder.Column((product, 1), (waste, 1));
+
+        foreach (int taker in takers) {
+            builder.Column((taker, 1), (waste, -1));
+            builder.Column((taker, 1));
+        }
+
+        return product;
+    }
+
+    [BruteForceTheory]
     [InlineData(false)]
     [InlineData(true)]
     public void RandomModels_AgreeWithBruteForce(bool general) {
@@ -304,7 +395,7 @@ public class BalanceProverTests {
     /// Stalls are found exactly: Stage A reports a stall if and only if some goal gets nothing in some state, by brute force over all states with
     /// the exact largest delivery of each goal (an LP without the cone).
     /// </summary>
-    [Theory]
+    [BruteForceTheory]
     [InlineData(false)]
     [InlineData(true)]
     public void RandomModels_StallsAgreeWithBruteForce(bool general) {
@@ -313,20 +404,13 @@ public class BalanceProverTests {
 
         for (int instance = 0; instance < 60; instance++) {
             RangeModel model = RangeModelBuilder.Random(random, 0.01, general);
-            bool stallExists = false;
-
-            for (int mask = 0; mask < 1 << model.chests.Length; mask++) {
+            bool stallExists = Enumerable.Range(0, 1 << model.chests.Length).Any(mask => {
                 bool[] state = [.. Enumerable.Range(0, model.chests.Length).Select(i => (mask & (1 << i)) != 0)];
                 double[] amounts = model.ChestAmounts(state);
 
-                foreach (int goal in model.goalRows) {
-                    int chest = model.chestOfRow[goal];
-
-                    if (chest < 0 || amounts[chest] > 0) {
-                        stallExists |= RangeModelBuilder.MaxShare(model, state, goal) <= 1e-7;
-                    }
-                }
-            }
+                return model.goalRows.Any(goal => (model.chestOfRow[goal] < 0 || amounts[model.chestOfRow[goal]] > 0)
+                    && RangeModelBuilder.MaxShare(model, state, goal) <= 1e-7);
+            });
 
             StageAResult result = RangeModelBuilder.RunStageA(model);
             Assert.True(stallExists == (result.status == StageAStatus.Stall), $"Instance {instance}: {result.status}, a stall exists: {stallExists}.");
