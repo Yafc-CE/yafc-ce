@@ -334,6 +334,7 @@ public sealed class RangeAnalysis {
         finishedResult = final;
         stallingGoals = final.stallingGoals;
         table.ApplyScenarioEvaluation(final.shown);
+        table.ApplyBaseEvaluation();
         page.ContentChanged(true);
 
         async Task Publish(RangeAnalysisResult progress) {
@@ -344,6 +345,7 @@ public sealed class RangeAnalysis {
 
                 if (progress.witness != null) {
                     finishedResult = progress;
+                    table.ApplyBaseEvaluation();
                 }
 
                 page.ContentChanged(true);

@@ -164,6 +164,39 @@ public class ProductionTableRangeTests {
         Assert.True(sheet.Row("make-a").parameters.warningFlags.HasFlags(WarningFlags.OverproductionRequired));
     }
 
+    // The base scenario has no scenario object, but the analysis describes it, so its solve allows and marks the imbalance of the banner too.
+    [Fact]
+    public async Task BaseScenarioImbalance_IsMarkedAfterTheAnalysis() {
+        Sheet sheet = CreateBaseSlowdownSheet();
+        RangeAnalysisResult result = await SolveAndAnalyse(sheet);
+        RangeImbalance imbalance = Assert.Single(result.baseScenario!.imbalances);
+
+        string error = await sheet.table.Solve(sheet.page);
+
+        Assert.Null(error);
+        Assert.Null(sheet.table.scenario);
+        Assert.True(imbalance.link.flags.HasFlags(ProductionLink.Flags.LinkNotMatched | ProductionLink.Flags.LinkRecursiveNotMatched));
+        Assert.Equal(imbalance.amount, imbalance.link.notMatchedFlow, 6);
+    }
+
+    // The analysis finishes after the solve, so the sheet solves again when the analysis finds the base scenario unbalanced, once.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnalysedBaseScenario_SolvesAgainOnlyWhenUnbalanced(bool unbalanced) {
+        Sheet sheet = unbalanced ? CreateBaseSlowdownSheet() : CreateSheet();
+        _ = await sheet.page.ExternalSolve();
+        Task analysis = sheet.table.rangeAnalysis!.task;
+        await analysis;
+
+        Assert.Equal(unbalanced, sheet.page.IsSolutionStale());
+
+        _ = await sheet.page.ExternalSolve();
+
+        Assert.False(sheet.page.IsSolutionStale());
+        Assert.Same(analysis, sheet.table.rangeAnalysis.task);
+    }
+
     [Fact]
     public async Task ScenarioImbalance_IsMarkedOnAnImplicitLink() {
         // ProductionTableRangeTests.ScenarioImbalance_IsMarkedOnAnImplicitLink.lua: the uncommon pack of make-pack goes to research through an

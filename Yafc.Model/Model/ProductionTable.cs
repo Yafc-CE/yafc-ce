@@ -87,6 +87,11 @@ public sealed partial class ProductionTable : ProjectPageContents, IComparer<Pro
 
     private readonly List<ChestScenario> history = [];
 
+    /// <summary>
+    /// The base scenario whose imbalances the last solve marked, if it showed the base scenario.
+    /// </summary>
+    private ChestScenario? solvedBase;
+
     /// <summary>How many viewed scenarios <see cref="scenarioHistory"/> keeps.</summary>
     private const int ScenarioHistoryLength = 10;
 
@@ -205,6 +210,32 @@ public sealed partial class ProductionTable : ProjectPageContents, IComparer<Pro
         if (evaluated is { analysed: true } && scenario?.SameState(evaluated) == true) {
             SetScenario(evaluated);
         }
+    }
+
+    /// <summary>
+    /// Returns the base scenario as the <see cref="rangeAnalysis"/> describes it, with its imbalances if it is unbalanced, or
+    /// <see langword="null"/> if the analysis does not describe it yet.
+    /// </summary>
+    public ChestScenario? AnalysedBaseScenario() {
+        ChestScenario? witness = rangeAnalysis?.viewedWitness ?? rangeAnalysis?.finishedResult?.witness;
+
+        return rangeAnalysis?.finishedResult?.baseScenario ?? (witness?.fullChests.Count == 0 ? witness : null);
+    }
+
+    /// <summary>
+    /// Solves the sheet again if it shows the base scenario, and the <see cref="rangeAnalysis"/> now describes it with other imbalances than the
+    /// last solve marked.
+    /// </summary>
+    internal void ApplyBaseEvaluation() {
+        ChestScenario? analysed = AnalysedBaseScenario();
+
+        if (scenario == null && !(SameImbalances(analysed?.imbalances, solvedBase?.imbalances)
+            && SameImbalances(analysed?.solveImbalances, solvedBase?.solveImbalances))) {
+
+            (owner as ProjectPage)?.SetToRecalculate();
+        }
+
+        static bool SameImbalances(IReadOnlyList<RangeImbalance>? a, IReadOnlyList<RangeImbalance>? b) => (a ?? []).SequenceEqual(b ?? []);
     }
 
     // For deserialization
@@ -684,16 +715,6 @@ match:
             model.chests.Add(new SolverModel.Chest(((IProductionLink)link).solverIndex, link.rangeMin, link.amount, link));
         }
 
-        if (scenario != null) {
-            // Allow the imbalances of the banner, so that the sheet shows them instead of accepting a small one within its tolerance, or
-            // describing it by other links in the diagnostics of an infeasible solve.
-            foreach (var imbalance in scenario.solveImbalances) {
-                if (FindSameLink(allLinks, imbalance.link) is IProductionLink link) {
-                    model.rowAllowedImbalance[link.solverIndex] = imbalance.amount;
-                }
-            }
-        }
-
         for (int i = 0; i < allRecipes.Count; i++) {
             var recipe = allRecipes[i];
             var links = recipe.links;
@@ -754,7 +775,6 @@ match:
 
     public override async Task<string?> Solve(ProjectPage page) {
         SolverModel model = BuildSolverModel();
-        ChestScenario? builtScenario = scenario; // The scenario may change on the model thread while this solve runs in the background.
 
         if (rangeAnalysisEnabled) {
             rangeAnalysis ??= new RangeAnalysis();
@@ -762,6 +782,21 @@ match:
         }
         else {
             rangeAnalysis?.Stop();
+        }
+
+        // The scenario may change on the model thread while this solve runs in the background. The base scenario has the imbalances that the
+        // analysis describes; after an edit, Update has forgotten the old ones.
+        ChestScenario? builtScenario = scenario ?? AnalysedBaseScenario();
+        solvedBase = scenario == null ? builtScenario : null;
+
+        if (builtScenario != null) {
+            // Allow the imbalances of the banner, so that the sheet shows them instead of accepting a small one within its tolerance, or
+            // describing it by other links in the diagnostics of an infeasible solve.
+            foreach (var imbalance in builtScenario.solveImbalances) {
+                if (FindSameLink(model.links, imbalance.link) is IProductionLink link) {
+                    model.rowAllowedImbalance[link.solverIndex] = imbalance.amount;
+                }
+            }
         }
 
         await page.owner.modelThreadSwitcher.SwitchToBackground();
