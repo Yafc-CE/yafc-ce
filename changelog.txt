@@ -58,7 +58,9 @@ Date:
         - Undoing the removal of a nested recipe also restores the links of its parent tables that were removed because nothing else used them.
         - Cost analysis: buildings with a choice of item fuels, like the Py bhoddos culture with its fuel rods, now pay for their cheapest fuel when it costs more than the flat energy price, instead of always paying the flat price.
         - Cost analysis: when the solver fails and is retried, the retries keep the relaxed precision settings, so they no longer fail straight away.
+        - Fix keyboard shortcuts doing nothing after closing a file dialog while one of its text boxes was active, until the next click.
         - Rows no longer jump when the content above them changes height.
+        - Fix YAFC sometimes staying open after closing the main window, when another window such as a file dialog was still open.
     Internal changes:
         - Enable diagnostic "CA1061 Do not hide base class methods" as error
         - Enable diagnostic "IDE0052 Remove unread private members" as warning

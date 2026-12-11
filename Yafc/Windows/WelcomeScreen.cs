@@ -194,11 +194,8 @@ public class WelcomeScreen : WindowUtility, IProgress<(string, string)>, IKeyboa
                 }
 
                 if (gui.BuildButton(Icon.Settings).WithTooltip(gui, LSs.WelcomeGlobalPreferencesTooltip)) {
-                    if (ChildWindow is not GlobalPreferencesScreen) {
+                    if (!FocusChildWindow<GlobalPreferencesScreen>()) {
                         _ = new GlobalPreferencesScreen(this, true);
-                    }
-                    else {
-                        ChildWindow.Focus();
                     }
                 }
                 if (gui.RemainingRow().BuildButton(createText, active: canCreate)) {

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Numerics;
 using SDL2;
 using Serilog;
@@ -40,17 +41,30 @@ public abstract class Window : IDisposable {
     public virtual bool preventQuit => false;
     internal Window(Padding padding) => rootGui = new ImGui(Build, padding);
 
+    /// <summary>
+    /// Gets the object that receives the keys while this window has the focus, or <see langword="null"/> if this window does not use the keyboard.
+    /// </summary>
+    protected virtual IKeyboardFocus? keyboardFocus => this as IKeyboardFocus;
+
     public event OnFocusLost? onFocusLost;
 
-    public Window? ChildWindow {
-        get;
-        set {
-            // Because there can only be a single child window, always close the previous one if it's still open first.
-            if (value != null) {
-                field?.Close();
-            }
-            field = value;
-        }
+    internal Window? parent { get; private protected set; }
+
+    /// <summary>The open child windows. The one that had the focus most recently is last.</summary>
+    private readonly List<Window> childWindows = [];
+
+    internal void AddChildWindow(Window child) => childWindows.Add(child);
+
+    internal void RemoveChildWindow(Window child) => childWindows.Remove(child);
+
+    /// <summary>
+    /// Gives the focus to the open child window of type <typeparamref name="T"/>, if there is one.
+    /// </summary>
+    /// <returns><see langword="true"/> if this window has a child window of that type.</returns>
+    public bool FocusChildWindow<T>() where T : Window {
+        Window? child = childWindows.Find(w => w is T);
+        child?.Focus();
+        return child != null;
     }
 
     internal void Create() {
@@ -63,7 +77,7 @@ public abstract class Window : IDisposable {
 
         _ = SDL.SDL_SetRenderDrawBlendMode(surface.renderer, SDL.SDL_BlendMode.SDL_BLENDMODE_BLEND);
         id = SDL.SDL_GetWindowID(window);
-        Ui.CloseWindowOfType(GetType());
+        Ui.CloseWindowOfType(GetType(), parent);
         Ui.RegisterWindow(id, this);
         visible = true;
     }
@@ -172,7 +186,13 @@ public abstract class Window : IDisposable {
     protected internal virtual void Close() {
         visible = false;
         closed = true;
-        ChildWindow?.Close();
+        // Take the focus away from a text box or scroll area, because it could be in this window.
+        InputSystem.Instance.SetKeyboardFocus(null);
+        InputSystem.Instance.ClearDefaultKeyboardFocus(keyboardFocus);
+        // Use a copy, because closing a child window removes it from the list.
+        foreach (Window child in childWindows.ToArray()) {
+            child.Close();
+        }
         surface?.Dispose();
         SDL.SDL_DestroyWindow(window);
         Dispose();
@@ -180,7 +200,7 @@ public abstract class Window : IDisposable {
         Ui.UnregisterWindow(this);
     }
 
-    public void Focus() {
+    private void Focus() {
         if (window != IntPtr.Zero) {
             SDL.SDL_RaiseWindow(window);
             SDL.SDL_RestoreWindow(window);
@@ -190,7 +210,13 @@ public abstract class Window : IDisposable {
 
     public virtual void FocusLost() => onFocusLost?.Invoke();
 
-    internal void FocusGained() => ChildWindow?.Focus();
+    internal virtual void FocusGained() {
+        _ = InputSystem.Instance.SetDefaultKeyboardFocus(keyboardFocus);
+
+        if (childWindows.Count > 0) {
+            childWindows[^1].Focus();
+        }
+    }
 
     public virtual void Minimized() { }
 

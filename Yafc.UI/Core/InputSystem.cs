@@ -74,6 +74,15 @@ public sealed class InputSystem {
         return previousFocus;
     }
 
+    /// <summary>
+    /// Stops sending keys to <paramref name="focus"/>, if it is the default keyboard focus.
+    /// </summary>
+    internal void ClearDefaultKeyboardFocus(IKeyboardFocus? focus) {
+        if (defaultKeyboardFocus == focus) {
+            defaultKeyboardFocus = null;
+        }
+    }
+
     public bool control => (keyMod & SDL.SDL_Keymod.KMOD_CTRL) != 0;
     public bool shift => (keyMod & SDL.SDL_Keymod.KMOD_SHIFT) != 0;
     /// <summary>
