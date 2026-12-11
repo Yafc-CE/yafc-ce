@@ -166,7 +166,7 @@ public sealed class ChestScenario {
 /// <summary>
 /// Runs the range analysis of one sheet in the background, and keeps its latest result. A new model cancels the running analysis,
 /// unless it describes the same problem.
-/// See Docs/OutputChestModeRFC.md.
+/// See https://github.com/Yafc-CE/yafc-ce/issues/792.
 /// </summary>
 public sealed class RangeAnalysis {
     private static readonly ILogger logger = Logging.GetLogger<RangeAnalysis>();
