@@ -66,9 +66,12 @@ public class ProductionTableContentTests {
         List<Module> modules = [.. Database.allModules.Where(m => !m.name.Contains("productivity"))];
         EntityBeacon beacon = Database.allBeacons.Single();
 
-        RunTest(row, testCombinations, (3 * 3 + 3 * 1) * 6 * 13 * 32 * 6); // Crafter&fuel * modules * beacon count * payback values * available fixed values
+        // No beacons, beacons with their full effects, and so many beacons that the consumption reaches its minimum.
+        int[] beaconCounts = [0, 1, 12];
 
-        // Cycle through all crafters (3 burner, 3 electric), fuels (3+1), and beacon modules (6). Also cycle through 0-12 beacons per building and 32 possible payback values.
+        RunTest(row, testCombinations, (3 * 3 + 3 * 1) * 6 * 3 * 6); // Crafter&fuel * modules * beacon counts * available fixed values
+
+        // Cycle through all crafters (3 burner, 3 electric), fuels (3+1), beacon modules (6), and beacon counts (3).
         // Call assert for each combination. assert will ensure the currently fixed value has not changed by more than 0.01%.
         void testCombinations(RecipeRow row, ProductionTable table, Action assert) {
             foreach (EntityCrafter crafter in Database.allCrafters) {
@@ -78,25 +81,23 @@ public class ProductionTableContentTests {
                     row.fuel = fuel.With(Quality.Normal);
 
                     foreach (Module module in modules) {
-                        for (int beaconCount = 0; beaconCount < 13; beaconCount++) {
-                            for (float payback = 1; payback < float.MaxValue; payback *= 16) {
-                                if (table.GetType().GetProperty("modules").SetMethod is MethodInfo method) {
-                                    // Preemptive code for if ProductionTable.modules is made writable.
-                                    // The ProductionTable.modules setter must notify all relevant recipes if it is added.
-                                    _ = method.Invoke(table, [new ModuleFillerParameters(table) {
-                                        beacon = beacon.With(Quality.Normal),
-                                        beaconModule = module.With(Quality.Normal),
-                                        beaconsPerBuilding = beaconCount,
-                                    }]);
-                                }
-                                else {
-                                    table.modules.beacon = beacon.With(Quality.Normal);
-                                    table.modules.beaconModule = module.With(Quality.Normal);
-                                    table.modules.beaconsPerBuilding = beaconCount;
-                                }
-                                table.Solve((ProjectPage)table.owner).Wait();
-                                assert();
+                        foreach (int beaconCount in beaconCounts) {
+                            if (table.GetType().GetProperty("modules").SetMethod is MethodInfo method) {
+                                // Preemptive code for if ProductionTable.modules is made writable.
+                                // The ProductionTable.modules setter must notify all relevant recipes if it is added.
+                                _ = method.Invoke(table, [new ModuleFillerParameters(table) {
+                                    beacon = beacon.With(Quality.Normal),
+                                    beaconModule = module.With(Quality.Normal),
+                                    beaconsPerBuilding = beaconCount,
+                                }]);
                             }
+                            else {
+                                table.modules.beacon = beacon.With(Quality.Normal);
+                                table.modules.beaconModule = module.With(Quality.Normal);
+                                table.modules.beaconsPerBuilding = beaconCount;
+                            }
+                            table.Solve((ProjectPage)table.owner).Wait();
+                            assert();
                         }
                     }
                 }
