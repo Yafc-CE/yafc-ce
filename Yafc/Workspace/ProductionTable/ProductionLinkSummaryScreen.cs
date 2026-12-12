@@ -127,9 +127,9 @@ public class ProductionLinkSummaryScreen : PseudoScreen, INavigationTarget, ICom
 
     private bool isNotRelatedToCurrentLink(RecipeRow row) => (!row.Ingredients.Any(e => e.Goods == link.goods)
                         && !row.Products.Any(e => e.Goods == link.goods)
-                        && !(row.fuel is not null && row.fuel == link.goods));
+                        && !row.fuels.Contains(link.goods));
     private bool isPartOfCurrentLink(RecipeRow row) => link.capturedRecipes.Any(e => e.RecipeRow == row);
-    private bool IsLinkParent(RecipeRow row, List<ModelObject> parents) => row.Ingredients.Select(e => e.Link).Concat(row.Products.Select(e => e.Link)).Append(row.FuelInformation.Link)
+    private bool IsLinkParent(RecipeRow row, List<ModelObject> parents) => row.Ingredients.Select(e => e.Link).Concat(row.Products.Select(e => e.Link)).Concat(row.FuelsInformation.Select(e => e.Link))
         .WhereNotNull()
         .Where(e => e.goods == link.goods)
         .Any(e => parents.Contains(e.owner));
@@ -267,7 +267,8 @@ public class ProductionLinkSummaryScreen : PseudoScreen, INavigationTarget, ICom
         // BuildFlow calls this via localNavigationHelper.NavigateTo while iterating over one of these lists. We must create new lists rather than editing the existing ones.
         List<(RecipeRow row, float flow)> input = [], output = [];
         totalInput = totalOutput = 0;
-        foreach (var recipe in link.capturedRecipes.Select(r => r.RecipeRow).WhereNotNull()) {
+        // A row with several fuels has a solver row for each fuel, so it can be captured more than once.
+        foreach (var recipe in link.capturedRecipes.Select(r => r.RecipeRow).WhereNotNull().Distinct()) {
             float localFlow = recipe.DetermineFlow(link.goods);
             if (localFlow > 0) {
                 input.Add((recipe, localFlow));
