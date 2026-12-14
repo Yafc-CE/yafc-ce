@@ -172,6 +172,7 @@ public class ProjectPageSettingsPanel : PseudoScreen {
         public int BeaconCount { get; }
         public IEnumerable<ObjectWithQuality> BeaconModules { get; }
         public ExportMaterial Fuel { get; }
+        public IEnumerable<ExportMaterial> AdditionalFuels { get; }
         public IEnumerable<ExportMaterial> Inputs { get; }
         public IEnumerable<ExportMaterial> Outputs { get; }
 
@@ -180,6 +181,7 @@ public class ProjectPageSettingsPanel : PseudoScreen {
             Building = ObjectWithQuality.Get(row.entity);
             BuildingCount = row.buildingCount;
             Fuel = new ExportMaterial(row.fuel?.QualityName() ?? LSs.ExportNoFuelSelected, row.FuelInformation.Amount);
+            AdditionalFuels = row.FuelsInformation.Skip(1).Select(f => new ExportMaterial(f.Goods!.QualityName(), f.Amount)); // null-forgiving: these fuels exist.
             Inputs = row.Ingredients.Select(i => new ExportMaterial(i.Goods?.QualityName() ?? LSs.ExportRecipeDisabled, i.Amount));
             Outputs = row.Products.Select(p => new ExportMaterial(p.Goods?.QualityName() ?? LSs.ExportRecipeDisabled, p.Amount));
             Beacon = ObjectWithQuality.Get(row.usedModules.beacon);

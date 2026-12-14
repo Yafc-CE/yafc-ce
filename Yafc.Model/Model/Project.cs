@@ -249,6 +249,11 @@ public partial class Project : ModelObject {
 
     public ProjectPage? FindPage(Guid guid) => pagesByGuid.TryGetValue(guid, out var page) ? page : null;
 
+    /// <summary>
+    /// Returns the recipe rows of all production tables of the project.
+    /// </summary>
+    public IEnumerable<RecipeRow> GetAllRecipes() => pages.Select(p => p.content).OfType<ProductionTable>().SelectMany(t => t.GetAllRecipes());
+
     public void RemovePage(ProjectPage page) {
         page.MarkAsDeleted();
         _ = this.RecordUndo();
@@ -359,6 +364,11 @@ public class ProjectPreferences(Project owner) : ModelObject<Project>(owner) {
     public int inserterCapacity { get; set; } = 1;
     public HashSet<FactorioObject> sourceResources { get; } = [];
     public HashSet<FactorioObject> favorites { get; } = [];
+    /// <summary>
+    /// The favorite sets of fuels, the newest first. A new recipe gets the first of them whose fuels its building accepts (see
+    /// <see cref="DataUtils.DefaultFuelSet"/>). A favorite single fuel is also in <see cref="favorites"/>.
+    /// </summary>
+    public List<FavoriteFuelSet> favoriteFuelSets { get; } = [];
     /// <summary> Target technology for cost analysis - required item counts are estimated for researching this. If null, the is to research all finite technologies. </summary>
     public Technology? targetTechnology { get; set; }
     /// <summary>
@@ -429,6 +439,94 @@ public class ProjectPreferences(Project owner) : ModelObject<Project>(owner) {
             _ = favorites.Add(obj);
         }
     }
+
+    /// <summary>
+    /// Returns the favorite set of fuels with the <paramref name="id"/>, or <see langword="null"/> if there is none.
+    /// </summary>
+    public FavoriteFuelSet? FindFavoriteFuelSet(Guid id) => id == Guid.Empty ? null : favoriteFuelSets.Find(s => s.id == id);
+
+    /// <summary>
+    /// Adds the <paramref name="fuels"/> as the newest favorite set of fuels. Sets with the same fuels are allowed; they are different fuel buses.
+    /// </summary>
+    public FavoriteFuelSet AddFavoriteFuelSet(IEnumerable<Goods> fuels) {
+        // Not visual only, like the other changes of the sets: a visual-only change can be merged into the previous undo batch, and then undoing
+        // the rows that got the set would not undo the set.
+        _ = this.RecordUndo();
+        FavoriteFuelSet set = new(this) { number = favoriteFuelSets.Select(s => s.number).DefaultIfEmpty().Max() + 1 };
+        set.fuels.AddRange(fuels.Distinct());
+        favoriteFuelSets.Insert(0, set);
+        UpdateFavoriteSingleFuels([], set);
+
+        return set;
+    }
+
+    /// <summary>
+    /// Removes the favorite <paramref name="set"/> of fuels. The rows that burn it keep their fuels.
+    /// </summary>
+    public void RemoveFavoriteFuelSet(FavoriteFuelSet set) {
+        _ = this.RecordUndo();
+        _ = favoriteFuelSets.Remove(set);
+        UpdateFavoriteSingleFuels(SingleFuels([set]), null);
+    }
+
+    /// <summary>
+    /// Replaces the favorite <paramref name="sets"/> of fuels with one set of the <paramref name="fuels"/>, and gives it to all rows of the project
+    /// that burn any of the <paramref name="sets"/>. The newest of the <paramref name="sets"/> keeps its place and number and gets the
+    /// <paramref name="fuels"/>; the others are removed.
+    /// </summary>
+    public void ReplaceFavoriteFuelSets(IReadOnlyCollection<FavoriteFuelSet> sets, IEnumerable<Goods> fuels) {
+        FavoriteFuelSet kept = favoriteFuelSets.First(sets.Contains);
+        List<RecipeRow> rows = [.. owner.GetAllRecipes().Where(r => sets.Any(s => s.id == r.fuelSetId))];
+        List<Goods> oldSingleFuels = SingleFuels(sets);
+
+        _ = this.RecordUndo();
+        _ = kept.RecordUndo();
+        _ = favoriteFuelSets.RemoveAll(s => s != kept && sets.Contains(s));
+        kept.fuels.Clear();
+        kept.fuels.AddRange(fuels.Distinct());
+        UpdateFavoriteSingleFuels(oldSingleFuels, kept);
+
+        foreach (RecipeRow row in rows) {
+            row.RecordUndo().SetFuelSet(kept);
+        }
+    }
+
+    private static List<Goods> SingleFuels(IEnumerable<FavoriteFuelSet> sets) => [.. sets.Where(s => s.fuels.Count == 1).Select(s => s.fuels[0])];
+
+    /// <summary>
+    /// Keeps the fuel of each favorite set with a single fuel in <see cref="favorites"/>, which puts it first in the lists of fuels, like before
+    /// the sets of fuels. The <paramref name="oldSingleFuels"/> stop being favorite unless a single-fuel set still has them.
+    /// </summary>
+    private void UpdateFavoriteSingleFuels(IEnumerable<Goods> oldSingleFuels, FavoriteFuelSet? newSet) {
+        foreach (Goods fuel in oldSingleFuels) {
+            if (!favoriteFuelSets.Any(s => s.fuels is [Goods other] && other == fuel)) {
+                _ = favorites.Remove(fuel);
+            }
+        }
+
+        if (newSet?.fuels is [Goods newFuel]) {
+            _ = favorites.Add(newFuel);
+        }
+    }
+}
+
+/// <summary>
+/// A set of fuels that the user marked as favorite in the fuel menu of a recipe (see <see cref="ProjectPreferences.favoriteFuelSets"/>). It acts
+/// as a fuel bus: the rows that burn it (see <see cref="RecipeRow.fuelSetId"/>) get its new fuels when Mass set fuel replaces it.
+/// </summary>
+public class FavoriteFuelSet(ProjectPreferences owner) : ModelObject<ProjectPreferences>(owner) {
+    /// <summary>
+    /// The identifier that the rows that burn this set store.
+    /// </summary>
+    public Guid id { get; set; } = Guid.NewGuid();
+    /// <summary>
+    /// The number that the user sees, to tell apart sets with the same fuels.
+    /// </summary>
+    public int number { get; set; }
+    /// <summary>
+    /// The fuels of the set, in the order that recipe rows get them.
+    /// </summary>
+    public List<Goods> fuels { get; } = [];
 }
 
 [Flags]

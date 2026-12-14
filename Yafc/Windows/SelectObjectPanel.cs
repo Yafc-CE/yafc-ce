@@ -108,6 +108,11 @@ public abstract class SelectObjectPanel<TResult, TDisplay> : PseudoScreenWithRes
     /// </summary>
     protected abstract void NonNullElementDrawer(ImGui gui, TDisplay element);
 
+    /// <summary>
+    /// Called to draw extra controls between the header and the search box.
+    /// </summary>
+    protected virtual void BuildAboveList(ImGui gui) { }
+
     private bool ElementFilter(TDisplay? data, SearchQuery query)
         // data.Match would return false (do not display) when data is null, but we want to display the null element instead.
         => data?.Match(query) ?? true;
@@ -120,6 +125,7 @@ public abstract class SelectObjectPanel<TResult, TDisplay> : PseudoScreenWithRes
             gui.AllocateSpacing();
         }
 
+        BuildAboveList(gui);
         list.BuildSearchBox(gui);
         list.Build(gui);
     }

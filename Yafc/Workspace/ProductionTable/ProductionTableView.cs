@@ -394,7 +394,8 @@ goodsHaveNoProduction:;
         }
     }
 
-    private class EntityColumn(ProductionTableView view) : ProductionTableDataColumn(view, LSs.ProductionTableHeaderEntity, 8f) {
+    // Wide enough for the building and two fuels; more fuels wrap to the next line.
+    private class EntityColumn(ProductionTableView view) : ProductionTableDataColumn(view, LSs.ProductionTableHeaderEntity, 11f) {
         public override void BuildElement(ImGui gui, RecipeRow recipe) {
             if (recipe.isOverviewMode || recipe.recipe is null) {
                 return;
@@ -443,9 +444,7 @@ goodsHaveNoProduction:;
                     _ = recipe.RecordUndo();
                     recipe.entity = favoriteCrafter.With(recipe.entity?.quality ?? Quality.MaxAccessible);
 
-                    if (!recipe.entity.target.energy.fuels.Contains(recipe.fuel?.target)) {
-                        recipe.fuel = recipe.entity.target.energy.fuels.AutoSelect(DataUtils.FavoriteFuel).With(Quality.Normal);
-                    }
+                    recipe.KeepAcceptedFuels();
                 }
                 else if (recipe.fixedBuildings > 0) {
                     recipe.RecordUndo().fixedBuildings = 0;
@@ -464,8 +463,29 @@ goodsHaveNoProduction:;
 
             gui.AllocateSpacing(0.5f);
             if (recipe.fuel != Database.voidEnergy || recipe.entity == null || recipe.entity.target.energy.type != EntityEnergyType.Void) {
-                var (fuel, fuelAmount, fuelLink, _) = recipe.FuelInformation;
-                view.BuildGoodsIcon(gui, fuel, fuelLink, fuelAmount, ProductDropdownType.Fuel, recipe, recipe.linkRoot, HintLocations.OnProducingRecipes);
+                using (gui.EnterGroup(default, RectAllocator.Stretch, spacing: 0f)) {
+                    using var grid = gui.EnterInlineGrid(3f, 1f);
+
+                    IReadOnlyList<RecipeRowIngredient> burned = recipe.BurnedFuelsInformation;
+
+                    foreach (var (fuel, fuelAmount, fuelLink, _) in burned) {
+                        grid.Next();
+                        view.BuildGoodsIcon(gui, fuel, fuelLink, fuelAmount, ProductDropdownType.Fuel, recipe, recipe.linkRoot, HintLocations.OnProducingRecipes);
+                    }
+
+                    // The other fuels are in the fuel menu.
+                    RecipeRowIngredient[] others = [.. recipe.FuelsInformation.Where(f => !burned.Any(b => b.Goods == f.Goods))];
+
+                    if (others is [var (otherFuel, otherAmount, otherLink, otherVariants), ..]) {
+                        grid.Next();
+                        Rect rect = gui.AllocateRect(3f, 3f);
+                        gui.DrawText(rect, "+" + others.Length, RectAlignment.Middle);
+
+                        if (gui.BuildButton(rect, SchemeColor.None, SchemeColor.Grey) == ButtonEvent.Click && otherFuel is not null) {
+                            view.OpenProductDropdown(gui, rect, otherFuel, otherAmount, otherLink, ProductDropdownType.Fuel, recipe, recipe.linkRoot, otherVariants);
+                        }
+                    }
+                }
             }
             else {
                 if (recipe.recipe == Database.electricityGeneration && recipe.entity.target.factorioType is "solar-panel" or "lightning-attractor") {
@@ -563,16 +583,14 @@ goodsHaveNoProduction:;
                 if (favoriteCrafter == recipe.entity?.target) { favoriteCrafter = null; }
                 bool willResetFixed = favoriteCrafter == null, willResetBuilt = willResetFixed && recipe.fixedBuildings == 0;
 
-                gui.BuildInlineObjectListAndButton(recipe.recipe.target.crafters, sel => {
+                gui.BuildInlineObjectListAndButton(recipe.recipe.target.crafters, (EntityCrafter sel) => {
                     if (recipe.entity?.target == sel) {
                         return;
                     }
 
                     _ = recipe.RecordUndo();
                     recipe.entity = sel.With(options.SelectedQuality);
-                    if (!sel.energy.fuels.Contains(recipe.fuel?.target)) {
-                        recipe.fuel = recipe.entity.target.energy.fuels.AutoSelect(DataUtils.FavoriteFuel).With(Quality.Normal);
-                    }
+                    recipe.KeepAcceptedFuels();
                 }, options);
 
                 gui.AllocateSpacing(0.5f);
@@ -659,8 +677,8 @@ goodsHaveNoProduction:;
                                 }
                             }
 
-                            if (Preferences.Instance.exportEntitiesWithFuelFilter && recipe.fuel is not null && !recipe.fuel.target.isPower) {
-                                entity.SetFuel(recipe.fuel.target.name, recipe.fuel.quality.name);
+                            if (Preferences.Instance.exportEntitiesWithFuelFilter && recipe.blueprintFuel is IObjectWithQuality<Goods> fuel) {
+                                entity.SetFuel(fuel.target.name, fuel.quality.name);
                             }
 
                             BlueprintString bp = new BlueprintString(recipe.recipe.target.locName) { blueprint = { entities = { entity } } };
@@ -686,9 +704,7 @@ goodsHaveNoProduction:;
                             _ = recipe.RecordUndo();
                             recipe.entity = set.With(recipe.entity?.quality ?? Quality.Normal);
 
-                            if (!set.energy.fuels.Contains(recipe.fuel?.target)) {
-                                recipe.fuel = recipe.entity.target.energy.fuels.AutoSelect(DataUtils.FavoriteFuel).With(Quality.Normal);
-                            }
+                            recipe.KeepAcceptedFuels();
                         }
                     }
                 });
@@ -703,15 +719,7 @@ goodsHaveNoProduction:;
             }
 
             if (gui.BuildButton(LSs.ProductionTableMassSetFuel) && gui.CloseDropdown()) {
-                SelectSingleObjectPanel.SelectWithQuality(Database.goods.all.Where(x => x.fuelValue > 0), new(LSs.ProductionTableMassSetFuel, DataUtils.FavoriteFuel), set => {
-                    DataUtils.FavoriteFuel.AddToFavorite(set.target, 10);
-
-                    foreach (var recipe in view.GetRecipesRecursive()) {
-                        if (recipe.entity != null && recipe.entity.target.energy.fuels.Contains(set.target)) {
-                            recipe.RecordUndo().fuel = set;
-                        }
-                    }
-                });
+                view.MassSetFuel();
             }
 
             if (gui.BuildButton(LSs.ShoppingList) && gui.CloseDropdown()) {
@@ -722,7 +730,7 @@ goodsHaveNoProduction:;
                 bool includeFuel = Preferences.Instance.exportEntitiesWithFuelFilter;
                 var uniqueEntites = view
                     .GetRecipesRecursive()
-                    .DistinctBy(row => (row.entity, row.recipe, includeFuel ? row.fuel : null));
+                    .DistinctBy(row => (row.entity, row.recipe, includeFuel ? row.blueprintFuel : null));
 
                 _ = SDL.SDL_SetClipboardText(BlueprintUtilities.ExportRecipiesAsBlueprint(
                     view.projectPage!.name, // null-forgiving: An active view always has an active page.
@@ -924,6 +932,184 @@ goodsHaveNoProduction:;
         }
     }
 
+    /// <summary>
+    /// Builds the list of the fuels that the building of the <paramref name="recipe"/> accepts. A click selects only that fuel. A Ctrl+click adds
+    /// the fuel to the fuels of the row or removes it, and keeps the list open.
+    /// </summary>
+    private static void BuildFuelList(ImGui gui, RecipeRow recipe, Goods[] accepted, Func<Goods, string> fuelDisplayFunc) {
+        ObjectSelectOptions<Goods> options = new(LSs.ProductionTableSelectFuel, DataUtils.FavoriteFuel, Multiple: true,
+            Checkmark: g => recipe.fuels.Any(f => f.target == g), ExtraText: fuelDisplayFunc);
+
+        using (gui.EnterGroup(default, RectAllocator.Stretch)) {
+            if (gui.BuildInlineObjectList(accepted, out Goods? selected, options)) {
+                if (InputSystem.Instance.control) {
+                    recipe.RecordUndo().ToggleFuel(selected.With(Quality.Normal));
+                }
+                else {
+                    recipe.RecordUndo().SetFuels([selected.With(Quality.Normal)]);
+                    _ = gui.CloseDropdown();
+                }
+
+                DataUtils.RecordFuelSetUse(recipe.fuels.Select(f => f.target));
+            }
+
+            gui.BuildText(LSs.SelectMultipleObjectsHint, TextBlockDisplayStyle.HintText);
+
+            if (accepted.Length > options.MaxCount && gui.BuildButton(LSs.SeeFullListButton) && gui.CloseDropdown()) {
+                List<IObjectWithQuality<Goods>> selectedFuels = [];
+
+                SelectMultiObjectPanel.Select(accepted, options, fuel => selectedFuels.Add(fuel.With(Quality.Normal)), () => {
+                    if (selectedFuels.Count > 0) {
+                        recipe.RecordUndo().SetFuels(selectedFuels);
+                        DataUtils.RecordFuelSetUse(recipe.fuels.Select(f => f.target));
+                    }
+                });
+            }
+        }
+    }
+
+    /// <summary>
+    /// Builds the star that adds the fuels of the <paramref name="recipe"/>, as a new set that the row burns, to the favorites, or removes the set
+    /// that the row burns. A favorite single fuel without a set (from the versions without sets of fuels) can also be removed.
+    /// </summary>
+    private static void BuildFavoriteFuels(ImGui gui, RecipeRow recipe) {
+        ProjectPreferences preferences = Project.current.preferences;
+        Goods[] fuels = [.. recipe.fuels.Select(f => f.target)];
+        FavoriteFuelSet? set = recipe.fuelSet;
+        bool isFavoriteFuel = set is null && fuels.Length == 1 && preferences.favorites.Contains(fuels[0]);
+
+        using (gui.EnterRow(0.5f, RectAllocator.LeftRow)) {
+            gui.BuildIcon(set is not null || isFavoriteFuel ? Icon.StarFull : Icon.StarEmpty);
+            gui.RemainingRow().BuildText(set is not null ? LSs.ProductionTableFavoriteFuelSet.L(set.number) : isFavoriteFuel ? LSs.Favorite
+                : fuels.Length > 1 ? LSs.ProductionTableAddFuelSetToFavorites : LSs.ProductionTableAddFuelToFavorites);
+        }
+
+        if (gui.OnClick(gui.lastRect)) {
+            if (set is not null) {
+                preferences.RemoveFavoriteFuelSet(set);
+            }
+            else if (isFavoriteFuel) {
+                preferences.ToggleFavorite(fuels[0]);
+            }
+            else {
+                recipe.RecordUndo().fuelSetId = preferences.AddFavoriteFuelSet(fuels).id;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Builds the favorite sets of fuels of which the building of the <paramref name="recipe"/> accepts any fuel, with a checkmark at the set that
+    /// the row burns. A click makes the row burn the set.
+    /// </summary>
+    private static void BuildFavoriteFuelSets(ImGui gui, RecipeRow recipe, Goods[] accepted) {
+        bool hasHeader = false;
+
+        foreach (FavoriteFuelSet set in Project.current.preferences.favoriteFuelSets) {
+            Goods[] fuels = [.. set.fuels.Where(accepted.Contains)];
+
+            if (fuels.Length == 0) {
+                continue;
+            }
+
+            if (!hasHeader) {
+                gui.BuildText(LSs.ProductionTableFavoriteFuelSets);
+                hasHeader = true;
+            }
+
+            if (BuildFuelSetButton(gui, LSs.ProductionTableFuelSetNumber.L(set.number), fuels, SchemeColor.None, recipe.fuelSetId == set.id)
+                && gui.CloseDropdown()) {
+
+                recipe.RecordUndo().SetFuelSet(set);
+                DataUtils.RecordFuelSetUse(fuels);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Opens the panel of Mass set fuel. The favorite sets of fuels selected above the list of fuels are replaced by the fuels selected in the list,
+    /// in all rows of the project that burn them. With no set selected, all rows of this sheet whose building accepts any of the selected fuels get
+    /// them; several fuels also become a new favorite set that the rows burn.
+    /// </summary>
+    private void MassSetFuel() {
+        ProjectPreferences preferences = Project.current.preferences;
+        HashSet<FavoriteFuelSet> selectedSets = [];
+        Dictionary<Guid, int> rowCounts = Project.current.GetAllRecipes().GroupBy(r => r.fuelSetId).ToDictionary(g => g.Key, g => g.Count());
+        QualitySelectOptions<Goods> options = new(LSs.ProductionTableMassSetFuel, DataUtils.FavoriteFuel, Multiple: true, SelectedQuality: Quality.Normal);
+        List<IObjectWithQuality<Goods>> selected = [];
+
+        SelectMultiObjectPanel.SelectWithQuality(Database.goods.all.Where(x => x.fuelValue > 0), options, selected.Add, () => {
+            if (selected.Count == 0) {
+                return;
+            }
+
+            List<Goods> fuels = [.. selected.Select(f => f.target).Distinct()];
+            DataUtils.RecordFuelSetUse(fuels, 10);
+
+            foreach (Goods fuel in fuels) {
+                DataUtils.FavoriteFuel.AddToFavorite(fuel, 10);
+            }
+
+            if (selectedSets.Count > 0) {
+                preferences.ReplaceFavoriteFuelSets(selectedSets, fuels);
+                return;
+            }
+
+            FavoriteFuelSet? newSet = fuels.Count > 1 ? preferences.AddFavoriteFuelSet(fuels) : null;
+
+            foreach (var recipe in GetRecipesRecursive()) {
+                if (recipe.entity is null || !recipe.entity.target.energy.fuels.Any(fuels.Contains)) {
+                    continue;
+                }
+
+                if (newSet is not null) {
+                    recipe.RecordUndo().SetFuelSet(newSet);
+                }
+                else {
+                    recipe.RecordUndo().SetFuels([selected[0]]);
+                }
+            }
+        }, gui => {
+            if (preferences.favoriteFuelSets.Count == 0) {
+                return;
+            }
+
+            gui.BuildText(LSs.ProductionTableMassSetFuelSets, Font.subheader);
+            gui.BuildText(LSs.ProductionTableMassSetFuelSetsHint, TextBlockDisplayStyle.WrappedText);
+
+            foreach (FavoriteFuelSet set in preferences.favoriteFuelSets) {
+                string text = LSs.ProductionTableFuelSetNumberAndRows.L(set.number, rowCounts.GetValueOrDefault(set.id));
+
+                if (BuildFuelSetButton(gui, text, set.fuels, selectedSets.Contains(set) ? SchemeColor.Primary : SchemeColor.None, false)) {
+                    if (!selectedSets.Add(set)) {
+                        _ = selectedSets.Remove(set);
+                    }
+                }
+            }
+
+            gui.AllocateSpacing();
+        });
+    }
+
+    /// <summary>
+    /// Builds a button with the <paramref name="text"/> and the icons of the <paramref name="fuels"/> of a favorite set of fuels, and a checkmark
+    /// if <paramref name="isChecked"/>.
+    /// </summary>
+    private static ButtonEvent BuildFuelSetButton(ImGui gui, string text, IEnumerable<Goods> fuels, SchemeColor background, bool isChecked) {
+        using (gui.EnterRow()) {
+            gui.BuildText(text);
+
+            foreach (Goods fuel in fuels) {
+                gui.BuildFactorioObjectIcon(fuel);
+            }
+        }
+
+        if (isChecked) {
+            gui.DrawCheckmark(SchemeColor.GreenIcon);
+        }
+
+        return gui.BuildButton(gui.lastRect, background, SchemeColor.Grey);
+    }
+
     public static void BuildFavorites(ImGui imgui, FactorioObject? obj, LocalizableString0 prompt) {
         if (obj == null) {
             return;
@@ -1053,9 +1239,9 @@ goodsHaveNoProduction:;
                          ? g => DataUtils.FormatAmount(g.fluid?.heatValue ?? 0, UnitOfMeasure.Megajoule)
                          : g => DataUtils.FormatAmount(g.fuelValue, UnitOfMeasure.Megajoule);
 
-                    BuildFavorites(gui, recipe.fuel!.target, LSs.ProductionTableAddFuelToFavorites);
-                    gui.BuildInlineObjectListAndButton(energy.fuels, fuel => recipe.RecordUndo().fuel = fuel.With(Quality.Normal),
-                        new ObjectSelectOptions<Goods>(LSs.ProductionTableSelectFuel, DataUtils.FavoriteFuel, ExtraText: fuelDisplayFunc));
+                    BuildFavoriteFuels(gui, recipe);
+                    BuildFavoriteFuelSets(gui, recipe, energy.fuels);
+                    BuildFuelList(gui, recipe, energy.fuels, fuelDisplayFunc);
                 }
             }
 
@@ -1187,8 +1373,8 @@ goodsHaveNoProduction:;
                 link.RecordUndo().algorithm = newValue ? LinkAlgorithm.AllowOverProduction : LinkAlgorithm.Match;
             }
 
-            if (iLink != null && gui.BuildButton(LSs.ProductionTableViewLinkSummary) && gui.CloseDropdown()) {
-                ProductionLinkSummaryScreen.Show(iLink.DisplayLink);
+            if (iLink?.DisplayLink is ProductionLink displayLink && gui.BuildButton(LSs.ProductionTableViewLinkSummary) && gui.CloseDropdown()) {
+                ProductionLinkSummaryScreen.Show(displayLink);
             }
 
             if (link != null && link.owner == context) {
@@ -1233,7 +1419,14 @@ goodsHaveNoProduction:;
             #endregion
 
             #region Fixed production/consumption
-            if (goods != null && recipe != null && recipe.hierarchyEnabled) {
+            if (goods != null && recipe != null && recipe.hierarchyEnabled
+                // In a row with several fuels, the amounts of the fuels and spent fuels depend on the solution, so they cannot be fixed.
+                && type switch {
+                    ProductDropdownType.Fuel => !recipe.hasSeveralFuels,
+                    ProductDropdownType.Product => recipe.CanFixProduct(goods),
+                    _ => true,
+                }) {
+
                 if (recipe.fixedBuildings == 0
                     || (type == ProductDropdownType.Fuel && !recipe.fixedFuel)
                     || (type == ProductDropdownType.Ingredient && recipe.fixedIngredient != goods)

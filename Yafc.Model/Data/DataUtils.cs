@@ -200,7 +200,65 @@ public static partial class DataUtils {
         }
     }
 
+    /// <summary>
+    /// The sets of fuels that the user selected for recipe rows in this session, with how often they were selected; the last selected set is last.
+    /// </summary>
+    private static readonly List<(Goods[] fuels, int count)> usedFuelSets = [];
+
+    /// <summary>
+    /// Records that the user selected the <paramref name="fuels"/> for a recipe row, which makes them more likely to be the
+    /// <see cref="DefaultFuels"/> of new rows in this session.
+    /// </summary>
+    public static void RecordFuelSetUse(IEnumerable<Goods> fuels, int amount = 1) {
+        Goods[] set = [.. fuels.Distinct()];
+        int index = usedFuelSets.FindIndex(s => s.fuels.Length == set.Length && s.fuels.All(set.Contains));
+        int count = amount;
+
+        if (index >= 0) {
+            count += usedFuelSets[index].count;
+            usedFuelSets.RemoveAt(index);
+        }
+
+        usedFuelSets.Add((set, count));
+    }
+
+    /// <summary>
+    /// Returns the newest favorite set of fuels that has any fuel that the <paramref name="entity"/> accepts, or <see langword="null"/>. A new
+    /// recipe row with the entity burns this set (see <see cref="RecipeRow.SetDefaultFuels"/>).
+    /// </summary>
+    public static FavoriteFuelSet? DefaultFuelSet(EntityCrafter entity) {
+        Goods[] accepted = entity.energy?.fuels ?? [];
+
+        return Project.current.preferences.favoriteFuelSets.Find(s => s.fuels.Any(accepted.Contains));
+    }
+
+    /// <summary>
+    /// Returns the fuels of a new recipe row with the <paramref name="entity"/> when it has no <see cref="DefaultFuelSet"/>, limited to the fuels
+    /// that the entity accepts: a favorite single fuel from the versions without sets of fuels, the set of fuels that the user selected most
+    /// often in this session (the last one of equally often selected sets), or the first fuel in the order of <see cref="FavoriteFuel"/>.
+    /// </summary>
+    public static List<IObjectWithQuality<Goods>> DefaultFuels(EntityCrafter entity) {
+        Goods[] accepted = entity.energy?.fuels ?? [];
+        Goods? best = accepted.AutoSelect(FavoriteFuel);
+
+        if (best is not null && !Project.current.preferences.favorites.Contains(best)) {
+            // The sort is stable, so the last selected set comes first among equally often selected sets.
+            var used = usedFuelSets.AsEnumerable().Reverse()
+                .Select(s => (fuels: s.fuels.Where(accepted.Contains).ToList(), s.count))
+                .Where(s => s.fuels.Count > 0)
+                .OrderByDescending(s => s.count)
+                .FirstOrDefault();
+
+            if (used.fuels is not null) {
+                return [.. used.fuels.Select(f => f.With(Quality.Normal))];
+            }
+        }
+
+        return best is null ? [] : [best.With(Quality.Normal)];
+    }
+
     public static void SetupForProject(Project project) {
+        usedFuelSets.Clear();
         FavoriteFuel = new FavoritesComparer<Goods>(project, FuelOrdering);
         FavoriteCrafter = new FavoritesComparer<EntityCrafter>(project, CrafterOrdering);
         FavoriteModule = new FavoritesComparer<Module>(project, DefaultOrdering);
