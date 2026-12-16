@@ -69,12 +69,12 @@ public static class ImGuiUtils {
     public static string ScanToString(SDL.SDL_Scancode scancode) => SDL.SDL_GetKeyName(SDL.SDL_GetKeyFromScancode(scancode));
 
     public static bool BuildLink(this ImGui gui, string text) {
-        gui.BuildText(text, TextBlockDisplayStyle.Default(SchemeColor.Link));
+        // Not gui.lastRect: it can be larger than the text, such as the whole row.
+        Rect rect = gui.AllocateTextRect(out TextCache? cache, text, TextBlockDisplayStyle.Default(SchemeColor.Link));
         if (!gui.enableDrawing) {
             return ButtonEvent.None;
         }
 
-        var rect = gui.lastRect;
         switch (gui.action) {
             case ImGuiAction.MouseMove:
                 _ = gui.ConsumeMouseOver(rect, RenderingUtils.cursorHand);
@@ -92,6 +92,7 @@ public static class ImGuiUtils {
 
                 break;
             case ImGuiAction.Build:
+                gui.DrawRenderable(rect, cache, SchemeColor.Link);
                 if (gui.IsMouseOver(rect)) {
                     gui.DrawRectangle(new Rect(rect.X, rect.Bottom - 0.2f, rect.Width, 0.1f), SchemeColor.Link);
                 }

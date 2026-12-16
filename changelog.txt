@@ -36,6 +36,7 @@ Date:
         - Add Global Preferences, a new screen with all the non-project-specific preferences. This can be accessed from both the Welcome Screen and main menu.
         - Update the Preferences screen to now show *only* project specific settings and rename to Project Preferences.
         - Update the font selection to now only show .ttf and .otf files.
+        - Click the name of a page on the Summary page to open that page.
     Fixes:
         - Support prototype-stage JSON and string exports in mods. YAFC suppresses script-output file writes while continuing to load the mod.
         - Cost analysis: mining recipes in Factorio 2.0 were always penalized as if the resource was extremely rare. Mined resources are now considerably cheaper.
