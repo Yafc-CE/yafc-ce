@@ -413,6 +413,46 @@ public class DataUtilsTests {
         new DataItem("10 p", UnitOfMeasure.Megajoule, false),
     ];
 
+    [Theory]
+    [InlineData("2", true, null, 2f)]
+    [InlineData("0..2", true, 0f, 2f)]
+    [InlineData("0.5–2", true, 0.5f, 2f)]
+    [InlineData("0.5-2", true, 0.5f, 2f)]
+    [InlineData("1e-3-2", true, 0.001f, 2f)]
+    [InlineData("1k/m..2k/m", true, 1000f / 60, 2000f / 60)]
+    [InlineData("1-60/m", true, 1f / 60, 1f)] // The unit of the maximum applies to the minimum.
+    [InlineData("1..2k/h", true, 1f / 3600, 2000f / 3600)]
+    [InlineData("1/s..90/m", true, 1f, 1.5f)] // A minimum with its own unit keeps it,
+    [InlineData("1/s..30/h", false, null, 0f)] // and must not be above the maximum.
+    [InlineData("-1", true, null, -1f)] // A desired ingredient.
+    [InlineData("2..1", false, null, 0f)]
+    [InlineData("-1..2", false, null, 0f)]
+    [InlineData("1..", false, null, 0f)]
+    public void TryParseAmountRange_ReadsRangesAndSingleAmounts(string input, bool expectedReturn, float? expectedMin, float expectedMax) {
+        Project.current.preferences.time = 1;
+
+        Assert.Equal(expectedReturn, DataUtils.TryParseAmountRange(input, out float? min, out float max, UnitOfMeasure.PerSecond));
+
+        if (expectedReturn) {
+            Assert.Equal(expectedMin, min);
+            Assert.Equal(expectedMax, max, 0.0001f);
+        }
+    }
+
+    [Theory]
+    [InlineData(0f, 2f)]
+    [InlineData(0.25f, 1500f)]
+    [InlineData(3f, 3f)]
+    public void FormatAmountRange_CanBeParsed(float min, float max) {
+        Project.current.preferences.time = 60;
+
+        string text = DataUtils.FormatAmountRange(min, max, UnitOfMeasure.ItemPerSecond);
+
+        Assert.True(DataUtils.TryParseAmountRange(text, out float? parsedMin, out float parsedMax, UnitOfMeasure.ItemPerSecond), text);
+        Assert.Equal(min, parsedMin ?? parsedMax, min * 0.01f);
+        Assert.Equal(max, parsedMax, max * 0.01f);
+    }
+
     private class DataItem(string input, UnitOfMeasure unit, bool expectedReturn, float expectedOutput = 0, int time = 1, int itemUnit = 0, int fluidUnit = 0, int defaultBeltSpeed = 15) {
         private object[] ToArray() => [input, unit, expectedReturn, expectedOutput, time, itemUnit, fluidUnit, defaultBeltSpeed];
         public static implicit operator object[](DataItem item) => item.ToArray();

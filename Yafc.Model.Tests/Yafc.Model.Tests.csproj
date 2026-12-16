@@ -49,6 +49,8 @@
     <EmbeddedResource Include="Analysis\ScriptEnabledResourceTests.lua" />
     <EmbeddedResource Include="BareMinimumLuaData.lua" />
     <EmbeddedResource Include="Model\ProductionTableContentTests.lua" />
+    <EmbeddedResource Include="Model\ProductionTableRangeTests.lua" />
+    <EmbeddedResource Include="Model\ProductionTableRangeTests.ScenarioImbalance_IsMarkedOnAnImplicitLink.lua" />
     <EmbeddedResource Include="Model\ProductionTableSolveTests.ScienceDecomposition.lua" />
     <EmbeddedResource Include="Model\ProductionTableTests.InfeasibleLink.lua" />
     <EmbeddedResource Include="Model\PyanodonTurdTests.lua" />
