@@ -403,6 +403,12 @@ public partial class MainScreen : WindowMain, IKeyboardFocus, IProgress<(string,
             ShowPseudoScreen(new MilestonesPanel());
         }
 
+        if (gui.BuildContextMenuButton(LSs.GlobalPreferences) && gui.CloseDropdown()) {
+            if (!FocusChildWindow<GlobalPreferencesScreen>()) {
+                _ = new GlobalPreferencesScreen(this, false);
+            }
+        }
+
         if (gui.BuildContextMenuButton(LSs.Preferences) && gui.CloseDropdown()) {
             PreferencesScreen.ShowPreviousState();
         }
@@ -453,6 +459,8 @@ public partial class MainScreen : WindowMain, IKeyboardFocus, IProgress<(string,
     private bool showSearchAll;
 
     public override bool preventQuit => true;
+
+    protected override IKeyboardFocus? keyboardFocus => pseudoScreens.Count > 0 ? pseudoScreens[0] : this;
 
     protected override async void Close() {
         if (!saveConfirmationActive && project.unsavedChangesCount > 0 && !await ConfirmUnsavedChanges()) {

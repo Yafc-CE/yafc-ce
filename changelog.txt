@@ -34,6 +34,9 @@ Date:
         - Add Ctrl+C, Ctrl+X and Ctrl+V to copy, cut and paste the recipe or nested table under the mouse.
         - Show the wait cursor while cost analysis reruns without a progress window, such as after changing milestones.
         - Add an optional "Output chest mode" to production sheets. Each desired product goes to an output chest that is either full (it gets its minimum, 0 by default) or requesting, and YAFC searches the combinations of full chests for scenarios that the sheet cannot balance: stalls, in which a desired product gets nothing, and slowdowns, in which the desired products get only a share of their amounts. A banner shows the result, and the sheet can show such a scenario with its unbalanced links. In this mode, fixed building counts are ignored.
+        - Add Global Preferences, a new screen with all the non-project-specific preferences. This can be accessed from both the Welcome Screen and main menu.
+        - Update the Preferences screen to now show *only* project specific settings and rename to Project Preferences.
+        - Update the font selection to now only show .ttf and .otf files.
     Fixes:
         - Support prototype-stage JSON and string exports in mods. YAFC suppresses script-output file writes while continuing to load the mod.
         - Cost analysis: mining recipes in Factorio 2.0 were always penalized as if the resource was extremely rare. Mined resources are now considerably cheaper.
@@ -56,7 +59,9 @@ Date:
         - Undoing the removal of a nested recipe also restores the links of its parent tables that were removed because nothing else used them.
         - Cost analysis: buildings with a choice of item fuels, like the Py bhoddos culture with its fuel rods, now pay for their cheapest fuel when it costs more than the flat energy price, instead of always paying the flat price.
         - Cost analysis: when the solver fails and is retried, the retries keep the relaxed precision settings, so they no longer fail straight away.
+        - Fix keyboard shortcuts doing nothing after closing a file dialog while one of its text boxes was active, until the next click.
         - Rows no longer jump when the content above them changes height.
+        - Fix YAFC sometimes staying open after closing the main window, when another window such as a file dialog was still open.
     Internal changes:
         - Enable diagnostic "CA1061 Do not hide base class methods" as error
         - Enable diagnostic "IDE0052 Remove unread private members" as warning
@@ -68,6 +73,8 @@ Date:
         - Look up the root table of nested production tables instead of storing it, so it cannot become outdated.
         - Split ProductionTable.Solve into building a SolverModel (a description of the linear program), solving it, and applying the solution to the model. The solutions are unchanged.
         - Update the production table solver to apply its solution to the model on the foreground thread in every case, not only when it looked for the reason that a sheet has no solution.
+        - LoadYafcLocale no longer uses exceptions to check if the locale exists, simplifying debugging.
+        - Language Selection code is now refactored into a separate class.
 ----------------------------------------------------------------------------------------------------------------------
 Version: 2.21.0
 Date: 25 October 2026
