@@ -26,6 +26,13 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
     /// </summary>
     internal readonly record struct Coefficient(int row, int column, float amount);
 
+    /// <summary>
+    /// A desired product of the root table in the range analysis mode: its chest is full at <paramref name="min"/>, and requests
+    /// <paramref name="max"/>.
+    /// </summary>
+    /// <param name="row">The row of the desired product's link.</param>
+    internal readonly record struct Chest(int row, double min, double max, ProductionLink link);
+
     internal sealed class Solution(Solver.ResultStatus status, bool diagnosticsRan) {
         /// <summary>
         /// The status reported by the last solver run. If <see cref="diagnosticsRan"/> is <see langword="true"/>, this is the status of the
@@ -82,6 +89,10 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
     /// </summary>
     public double?[] fixedRecipesPerSecond { get; } = new double?[recipes.Count];
     /// <summary>
+    /// In the range analysis mode, the desired products of the root table, with the amounts of their chests. Empty otherwise.
+    /// </summary>
+    public List<Chest> chests { get; } = [];
+    /// <summary>
     /// The name of each row, for the solver's logs.
     /// </summary>
     public string[] rowNames { get; } = new string[links.Count];
@@ -93,6 +104,12 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
     /// The upper bound of each row. Rows that should not constrain the solution have infinite bounds.
     /// </summary>
     public double[] rowMax { get; } = new double[links.Count];
+    /// <summary>
+    /// For each row, an imbalance that the solve allows beyond <see cref="rowMin"/> and <see cref="rowMax"/>: a positive value raises the upper
+    /// bound (a surplus), a negative value lowers the lower bound (a shortage). Used to show an unbalanced scenario of the range analysis
+    /// (<see cref="ChestScenario.solveImbalances"/>); the analysis itself ignores it.
+    /// </summary>
+    public double[] rowAllowedImbalance { get; } = new double[links.Count];
     /// <summary>
     /// The entries of the constraint matrix, with one entry for each row and column, in the order in which <see cref="AddCoefficient"/> first
     /// received the row and column. An entry can be 0, if the amounts for its row and column cancel each other.
@@ -138,7 +155,8 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
         Constraint[] constraints = new Constraint[links.Count];
 
         for (int i = 0; i < constraints.Length; i++) {
-            constraints[i] = solver.MakeConstraint(rowMin[i], rowMax[i], rowNames[i]);
+            double allowed = rowAllowedImbalance[i];
+            constraints[i] = solver.MakeConstraint(rowMin[i] + Math.Min(allowed, 0), rowMax[i] + Math.Max(allowed, 0), rowNames[i]);
         }
 
         foreach (var (row, column, amount) in coefficients) {

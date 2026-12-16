@@ -245,6 +245,32 @@ public class ProductionTableTests {
     }
 
     [Fact]
+    public void ProductionTableTest_CanSaveAndLoadWithLink() {
+        Project project = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Model.ProductionTableContentTests.lua");
+
+        ProjectPage page = new(project, typeof(ProductionTable));
+        project.pages.Add(page);
+        ProductionTable table = (ProductionTable)page.content;
+        Recipe recipe = Database.recipes.all.Single(r => r.name == "recipe");
+        table.AddRecipe(recipe.With(Quality.Normal), DataUtils.DeterministicComparer);
+        table.links.Add(new ProductionLink(table, recipe.products[0].goods.With(Quality.Normal)) {
+            amount = 2.5f,
+            algorithm = LinkAlgorithm.AllowOverProduction,
+        });
+
+        ErrorCollector collector = new();
+        using MemoryStream stream = new();
+        project.Save(stream);
+        Project newProject = Project.Read(stream.ToArray(), collector);
+
+        Assert.Equal(ErrorSeverity.None, collector.severity);
+        ProductionLink link = Assert.Single(((ProductionTable)newProject.pages.Single().content).links);
+        Assert.Equal(recipe.products[0].goods, link.goods.target);
+        Assert.Equal(2.5f, link.amount);
+        Assert.Equal(LinkAlgorithm.AllowOverProduction, link.algorithm);
+    }
+
+    [Fact]
     public void ProductionTableTest_CanLoadWithUnexpectedObject() {
         Project project = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Model.ProductionTableContentTests.lua");
 

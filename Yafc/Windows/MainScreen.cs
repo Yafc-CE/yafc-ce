@@ -404,11 +404,8 @@ public partial class MainScreen : WindowMain, IKeyboardFocus, IProgress<(string,
         }
 
         if (gui.BuildContextMenuButton(LSs.GlobalPreferences) && gui.CloseDropdown()) {
-            if (ChildWindow is not GlobalPreferencesScreen) {
+            if (!FocusChildWindow<GlobalPreferencesScreen>()) {
                 _ = new GlobalPreferencesScreen(this, false);
-            }
-            else {
-                ChildWindow.Focus();
             }
         }
 
@@ -462,6 +459,8 @@ public partial class MainScreen : WindowMain, IKeyboardFocus, IProgress<(string,
     private bool showSearchAll;
 
     public override bool preventQuit => true;
+
+    protected override IKeyboardFocus? keyboardFocus => pseudoScreens.Count > 0 ? pseudoScreens[0] : this;
 
     protected override async void Close() {
         if (!saveConfirmationActive && project.unsavedChangesCount > 0 && !await ConfirmUnsavedChanges()) {

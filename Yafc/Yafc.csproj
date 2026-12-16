@@ -44,6 +44,7 @@
     <ProjectReference Include="..\Yafc.Core\Yafc.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Serilog.Sinks.Console" Version="6.1.2" />
     <Content Include="..\LICENSE">
       <Link>LICENSE</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
