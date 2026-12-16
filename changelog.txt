@@ -63,6 +63,7 @@ Date:
         - Fix keyboard shortcuts doing nothing after closing a file dialog while one of its text boxes was active, until the next click.
         - Rows no longer jump when the content above them changes height.
         - Fix YAFC sometimes staying open after closing the main window, when another window such as a file dialog was still open.
+        - Saving no longer crashes after the mouse wheel changed a negative amount, such as a desired ingredient.
     Internal changes:
         - Enable diagnostic "CA1061 Do not hide base class methods" as error
         - Enable diagnostic "IDE0052 Remove unread private members" as warning
