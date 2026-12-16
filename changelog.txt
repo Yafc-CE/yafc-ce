@@ -64,6 +64,7 @@ Date:
         - Rows no longer jump when the content above them changes height.
         - Fix YAFC sometimes staying open after closing the main window, when another window such as a file dialog was still open.
         - Saving no longer crashes after the mouse wheel changed a negative amount, such as a desired ingredient.
+        - Some pages that can be solved exactly showed the error that they cannot, and ignored recipe costs, because the solver failed numerically. The solver now retries such a page without its presolve.
     Internal changes:
         - Enable diagnostic "CA1061 Do not hide base class methods" as error
         - Enable diagnostic "IDE0052 Remove unread private members" as warning
