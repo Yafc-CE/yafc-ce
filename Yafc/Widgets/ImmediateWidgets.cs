@@ -419,8 +419,28 @@ public static class ImmediateWidgets {
         }
 
         if (allowScroll && gui.action == ImGuiAction.MouseScroll && gui.ConsumeEvent(gui.lastRect)) {
-            float digit = MathF.Pow(10, MathF.Floor(MathF.Log10(amount.Value) - 2f));
+            // Step by about 1% of the amount's magnitude; treat 0 as 1 so Log10 stays finite.
+            float size = amount.Value == 0 ? 1 : MathF.Abs(amount.Value);
+            float digit = MathF.Pow(10, MathF.Floor(MathF.Log10(size) - 2f));
             amount.Value = MathF.Round((amount.Value / digit) + gui.actionParameter) * digit;
+            return GoodsWithAmountEvent.TextEditing;
+        }
+
+        return evt;
+    }
+
+    /// <summary>Draws a button displaying the icon belonging to a <see cref="FactorioObject"/>, like
+    /// <see cref="BuildFactorioObjectWithEditableAmount"/>, with an editable textbox that contains any text, such as a range of amounts.</summary>
+    /// <param name="text">The text to display.</param>
+    /// <param name="newText">If this returns <see cref="GoodsWithAmountEvent.TextEditing"/>, the text that the user entered.</param>
+    public static GoodsWithAmountEvent BuildFactorioObjectWithEditableText(this ImGui gui, IFactorioObjectWrapper? obj, string text, out string newText,
+        ButtonDisplayStyle buttonDisplayStyle, ObjectTooltipOptions tooltipOptions = default) {
+
+        using var group = gui.EnterGroup(default, RectAllocator.Stretch, spacing: 0f);
+        group.SetWidth(buttonDisplayStyle.Size);
+        GoodsWithAmountEvent evt = (GoodsWithAmountEvent)gui.BuildFactorioObjectButton(obj, buttonDisplayStyle, tooltipOptions);
+
+        if (gui.BuildTextInput(text, out newText, null, TextBoxDisplayStyle.FactorioObjectInput, true)) {
             return GoodsWithAmountEvent.TextEditing;
         }
 

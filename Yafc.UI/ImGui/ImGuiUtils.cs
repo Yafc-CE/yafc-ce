@@ -69,12 +69,12 @@ public static class ImGuiUtils {
     public static string ScanToString(SDL.SDL_Scancode scancode) => SDL.SDL_GetKeyName(SDL.SDL_GetKeyFromScancode(scancode));
 
     public static bool BuildLink(this ImGui gui, string text) {
-        gui.BuildText(text, TextBlockDisplayStyle.Default(SchemeColor.Link));
+        // Not gui.lastRect: it can be larger than the text, such as the whole row.
+        Rect rect = gui.AllocateTextRect(out TextCache? cache, text, TextBlockDisplayStyle.Default(SchemeColor.Link));
         if (!gui.enableDrawing) {
             return ButtonEvent.None;
         }
 
-        var rect = gui.lastRect;
         switch (gui.action) {
             case ImGuiAction.MouseMove:
                 _ = gui.ConsumeMouseOver(rect, RenderingUtils.cursorHand);
@@ -92,6 +92,7 @@ public static class ImGuiUtils {
 
                 break;
             case ImGuiAction.Build:
+                gui.DrawRenderable(rect, cache, SchemeColor.Link);
                 if (gui.IsMouseOver(rect)) {
                     gui.DrawRectangle(new Rect(rect.X, rect.Bottom - 0.2f, rect.Width, 0.1f), SchemeColor.Link);
                 }
@@ -259,7 +260,10 @@ public static class ImGuiUtils {
     }
 
     public static bool BuildCheckBox(this ImGui gui, string text, bool value, out bool newValue, SchemeColor color = SchemeColor.None,
-        RectAllocator allocator = RectAllocator.LeftRow, string? tooltip = null) {
+        RectAllocator allocator = RectAllocator.LeftRow, string? tooltip = null, bool enabled = true) {
+        if (color == SchemeColor.None) {
+            color = enabled ? SchemeColor.None : SchemeColor.PrimaryTextFaint;
+        }
 
         using (gui.EnterRow(allocator: allocator)) {
             gui.BuildIcon(value ? Icon.CheckBoxCheck : Icon.CheckBoxEmpty, 1.5f, color);
@@ -273,7 +277,7 @@ public static class ImGuiUtils {
             }
         }
 
-        if (gui.enableDrawing && gui.OnClick(gui.lastRect)) {
+        if (enabled && gui.enableDrawing && gui.OnClick(gui.lastRect)) {
             newValue = !value;
             return true;
         }

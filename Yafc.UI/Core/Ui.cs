@@ -271,9 +271,9 @@ public static partial class Ui {
         }
     }
 
-    public static void CloseWindowOfType(Type type) {
+    internal static void CloseWindowOfType(Type type, Window? parent) {
         foreach (var (_, v) in windows) {
-            if (v.GetType() == type) {
+            if (v.GetType() == type && v.parent == parent) {
                 v.Close();
                 break;
             }
