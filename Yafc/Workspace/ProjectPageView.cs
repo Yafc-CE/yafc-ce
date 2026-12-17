@@ -44,12 +44,15 @@ public abstract class ProjectPageView : Scrollable {
         if (gui.isBuilding) {
             gui.spacing = 0f;
             var position = gui.AllocateRect(0f, 0f, 0f).Position;
-            var headerSize = headerContent.CalculateState(visibleSize.X - ScrollbarSize);
+            // The header is as wide as the body, because they share widgets, like the columns of a data grid, that must have the same layout
+            // in both.
+            float width = visibleSize.X - ScrollbarSize;
+            Vector2 headerSize = headerContent.CalculateState(width);
             contentWidth = headerSize.X;
             headerHeight = headerSize.Y;
-            var headerRect = gui.AllocateRect(visibleSize.X, headerHeight);
+            Rect headerRect = gui.AllocateRect(visibleSize.X, headerHeight) with { Width = width };
             position.Y += headerHeight;
-            var contentSize = bodyContent.CalculateState(visibleSize.X - ScrollbarSize);
+            Vector2 contentSize = bodyContent.CalculateState(width);
 
             if (contentSize.X > contentWidth) {
                 contentWidth = contentSize.X;
