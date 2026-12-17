@@ -69,7 +69,7 @@ public static class SelectMultiObjectPanel {
         /// Returns the action that calls its second parameter for each selected item, and then <paramref name="selectionDone"/>.
         /// </summary>
         private static Action<IEnumerable<T>?, Action<T?>> MapResult(Action? selectionDone) => (objs, mappedAction) => {
-            foreach (var obj in objs!) { // null-forgiving: objs is not null, because allowNone is false.
+            foreach (T obj in objs!) { // null-forgiving: objs is not null, because allowNone is false.
                 mappedAction(obj);
             }
 

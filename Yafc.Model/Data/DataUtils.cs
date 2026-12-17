@@ -243,14 +243,14 @@ public static partial class DataUtils {
 
         if (best is not null && !Project.current.preferences.favorites.Contains(best)) {
             // The sort is stable, so the last selected set comes first among equally often selected sets.
-            var used = usedFuelSets.AsEnumerable().Reverse()
+            (List<Goods>? used, _) = usedFuelSets.AsEnumerable().Reverse()
                 .Select(s => (fuels: s.fuels.Where(accepted.Contains).ToList(), s.count))
                 .Where(s => s.fuels.Count > 0)
                 .OrderByDescending(s => s.count)
                 .FirstOrDefault();
 
-            if (used.fuels is not null) {
-                return [.. used.fuels.Select(f => f.With(Quality.Normal))];
+            if (used is not null) {
+                return [.. used.Select(f => f.With(Quality.Normal))];
             }
         }
 

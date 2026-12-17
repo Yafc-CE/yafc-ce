@@ -129,7 +129,9 @@ public class ProductionLinkSummaryScreen : PseudoScreen, INavigationTarget, ICom
                         && !row.Products.Any(e => e.Goods == link.goods)
                         && !row.fuels.Contains(link.goods));
     private bool isPartOfCurrentLink(RecipeRow row) => link.capturedRecipes.Any(e => e.RecipeRow == row);
-    private bool IsLinkParent(RecipeRow row, List<ModelObject> parents) => row.Ingredients.Select(e => e.Link).Concat(row.Products.Select(e => e.Link)).Concat(row.FuelsInformation.Select(e => e.Link))
+    private bool IsLinkParent(RecipeRow row, List<ModelObject> parents) => row.Ingredients.Select(e => e.Link)
+        .Concat(row.Products.Select(e => e.Link))
+        .Concat(row.FuelsInformation.Select(e => e.Link))
         .WhereNotNull()
         .Where(e => e.goods == link.goods)
         .Any(e => parents.Contains(e.owner));
@@ -268,7 +270,7 @@ public class ProductionLinkSummaryScreen : PseudoScreen, INavigationTarget, ICom
         List<(RecipeRow row, float flow)> input = [], output = [];
         totalInput = totalOutput = 0;
         // A row with several fuels has a solver row for each fuel, so it can be captured more than once.
-        foreach (var recipe in link.capturedRecipes.Select(r => r.RecipeRow).WhereNotNull().Distinct()) {
+        foreach (RecipeRow recipe in link.capturedRecipes.Select(r => r.RecipeRow).WhereNotNull().Distinct()) {
             float localFlow = recipe.DetermineFlow(link.goods);
             if (localFlow > 0) {
                 input.Add((recipe, localFlow));

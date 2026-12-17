@@ -669,6 +669,7 @@ public sealed class RecipeRow : ModelObject<ProductionTable>, IGroupedElement<Pr
             return burned.Count > 0 ? burned : all[..1];
         }
     }
+
     public IEnumerable<RecipeRowIngredient> Ingredients {
         get {
             if (recipe is null) {

@@ -403,7 +403,7 @@ goodsHaveNoProduction:;
 
             Click click;
             // The building and its fuels are spaced like the goods of the other columns.
-            using var grid = gui.EnterInlineGrid(3f, 1f);
+            using ImGuiUtils.InlineGridBuilder grid = gui.EnterInlineGrid(3f, 1f);
             grid.Next();
 
             using (gui.EnterGroup(default, RectAllocator.Stretch, spacing: 0f)) {
@@ -467,7 +467,7 @@ goodsHaveNoProduction:;
             if (recipe.fuel != Database.voidEnergy || recipe.entity == null || recipe.entity.target.energy.type != EntityEnergyType.Void) {
                 IReadOnlyList<RecipeRowIngredient> burned = recipe.BurnedFuelsInformation;
 
-                foreach (var (fuel, fuelAmount, fuelLink, _) in burned) {
+                foreach ((IObjectWithQuality<Goods>? fuel, float fuelAmount, ProductionLink? fuelLink, _) in burned) {
                     grid.Next();
                     view.BuildGoodsIcon(gui, fuel, fuelLink, fuelAmount, ProductDropdownType.Fuel, recipe, recipe.linkRoot, HintLocations.OnProducingRecipes);
                 }
