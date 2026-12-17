@@ -204,7 +204,7 @@ internal class RecipeParameters(float recipeTime, float fuelUsagePerSecondPerBui
     /// the warnings about the fuel to <paramref name="warningFlags"/>.
     /// </summary>
     internal static float EnergyPerUnitOfFuel(EntityEnergy energy, Goods fuel, ref WarningFlags warningFlags) {
-        var fluid = fuel.fluid;
+        Fluid? fluid = fuel.fluid;
         float energyPerUnitOfFuel = fuel.fuelValue;
 
         if (energy.type == EntityEnergyType.FluidHeat) {
