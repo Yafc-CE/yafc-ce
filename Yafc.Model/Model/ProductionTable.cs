@@ -217,7 +217,7 @@ public sealed partial class ProductionTable : ProjectPageContents, IComparer<Pro
 
         FuelEnergyLink link = new(recipe);
 
-        foreach (var fuel in recipe.fuels) {
+        foreach (IObjectWithQuality<Goods> fuel in recipe.fuels) {
             float fuelEnergy = RecipeParameters.EnergyPerUnitOfFuel(energy, fuel.target, ref ignored);
 
             if (fuelEnergy > 0) {
@@ -415,9 +415,9 @@ match:
         }
 
         if (!float.IsNaN(recipe.parameters.fuelUsagePerSecondPerBuilding)) {
-            foreach (var (fuel, fuelUsage, _, _) in recipe.FuelsInformation) {
+            foreach ((IObjectWithQuality<Goods>? fuel, float fuelUsage, _, _) in recipe.FuelsInformation) {
                 if (fuel != null) {
-                    _ = summer.TryGetValue(fuel, out var prev);
+                    _ = summer.TryGetValue(fuel, out (double prod, double cons) prev);
                     prev.cons += fuelUsage;
                     summer[fuel] = prev;
                 }
@@ -580,7 +580,7 @@ match:
                 }
             }
 
-            if (recipe.fuelEnergy is (var energyLink, var energyAmount)) {
+            if (recipe.fuelEnergy is (IProductionLink energyLink, float energyAmount)) {
                 energyLink.flags |= energyAmount > 0 ? ProductionLink.Flags.HasProduction : ProductionLink.Flags.HasConsumption;
                 AddLinkCoefficient(model, energyLink, i, recipe, energyAmount);
             }
@@ -769,7 +769,7 @@ match:
             sources.Add(recipe.links.fuel);
         }
 
-        if (recipe.fuelEnergy is (var energyLink, var energyAmount)) {
+        if (recipe.fuelEnergy is (IProductionLink energyLink, float energyAmount)) {
             (energyAmount > 0 ? targets : sources).Add(energyLink);
         }
     }

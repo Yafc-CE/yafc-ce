@@ -776,7 +776,7 @@ public sealed class RecipeRow : ModelObject<ProductionTable>, IGroupedElement<Pr
             }
         }
 
-        foreach (var (spentFuel, amount, link) in spentFuels) {
+        foreach ((IObjectWithQuality<Item> spentFuel, float amount, IProductionLink? link) in spentFuels) {
             yield return (spentFuel, amount * factor, link ?? links.products[i, spentFuel.quality], i, null);
             i++;
         }
