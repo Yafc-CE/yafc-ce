@@ -402,8 +402,11 @@ goodsHaveNoProduction:;
             }
 
             Click click;
-            using (var group = gui.EnterGroup(default, RectAllocator.Stretch, spacing: 0f)) {
-                group.SetWidth(3f);
+            // The building and its fuels are spaced like the goods of the other columns.
+            using var grid = gui.EnterInlineGrid(3f, 1f);
+            grid.Next();
+
+            using (gui.EnterGroup(default, RectAllocator.Stretch, spacing: 0f)) {
                 if (recipe is { fixedBuildings: > 0, fixedFuel: false, fixedIngredient: null, fixedProduct: null, hierarchyEnabled: true }) {
                     DisplayAmount amount = recipe.fixedBuildings;
                     GoodsWithAmountEvent evt = gui.BuildFactorioObjectWithEditableAmount(recipe.entity, amount, ButtonDisplayStyle.ProductionTableUnscaled,
@@ -461,36 +464,30 @@ goodsHaveNoProduction:;
                 }
             }
 
-            gui.AllocateSpacing(0.5f);
             if (recipe.fuel != Database.voidEnergy || recipe.entity == null || recipe.entity.target.energy.type != EntityEnergyType.Void) {
-                using (gui.EnterGroup(default, RectAllocator.Stretch, spacing: 0f)) {
-                    using var grid = gui.EnterInlineGrid(3f, 1f);
+                IReadOnlyList<RecipeRowIngredient> burned = recipe.BurnedFuelsInformation;
 
-                    IReadOnlyList<RecipeRowIngredient> burned = recipe.BurnedFuelsInformation;
+                foreach (var (fuel, fuelAmount, fuelLink, _) in burned) {
+                    grid.Next();
+                    view.BuildGoodsIcon(gui, fuel, fuelLink, fuelAmount, ProductDropdownType.Fuel, recipe, recipe.linkRoot, HintLocations.OnProducingRecipes);
+                }
 
-                    foreach (var (fuel, fuelAmount, fuelLink, _) in burned) {
-                        grid.Next();
-                        view.BuildGoodsIcon(gui, fuel, fuelLink, fuelAmount, ProductDropdownType.Fuel, recipe, recipe.linkRoot, HintLocations.OnProducingRecipes);
-                    }
+                // The other fuels are in the fuel menu.
+                RecipeRowIngredient[] others = [.. recipe.FuelsInformation.Where(f => !burned.Any(b => b.Goods == f.Goods))];
 
-                    // The other fuels are in the fuel menu.
-                    RecipeRowIngredient[] others = [.. recipe.FuelsInformation.Where(f => !burned.Any(b => b.Goods == f.Goods))];
+                if (others is [var (otherFuel, otherAmount, otherLink, otherVariants), ..]) {
+                    grid.Next();
+                    Rect rect = gui.AllocateRect(3f, 3f);
+                    gui.DrawText(rect, "+" + others.Length, RectAlignment.Middle);
 
-                    if (others is [var (otherFuel, otherAmount, otherLink, otherVariants), ..]) {
-                        grid.Next();
-                        Rect rect = gui.AllocateRect(3f, 3f);
-                        gui.DrawText(rect, "+" + others.Length, RectAlignment.Middle);
-
-                        if (gui.BuildButton(rect, SchemeColor.None, SchemeColor.Grey) == ButtonEvent.Click && otherFuel is not null) {
-                            view.OpenProductDropdown(gui, rect, otherFuel, otherAmount, otherLink, ProductDropdownType.Fuel, recipe, recipe.linkRoot, otherVariants);
-                        }
+                    if (gui.BuildButton(rect, SchemeColor.None, SchemeColor.Grey) == ButtonEvent.Click && otherFuel is not null) {
+                        view.OpenProductDropdown(gui, rect, otherFuel, otherAmount, otherLink, ProductDropdownType.Fuel, recipe, recipe.linkRoot, otherVariants);
                     }
                 }
             }
-            else {
-                if (recipe.recipe == Database.electricityGeneration && recipe.entity.target.factorioType is "solar-panel" or "lightning-attractor") {
-                    BuildAccumulatorView(gui, recipe);
-                }
+            else if (recipe.recipe == Database.electricityGeneration && recipe.entity.target.factorioType is "solar-panel" or "lightning-attractor") {
+                grid.Next();
+                BuildAccumulatorView(gui, recipe);
             }
         }
 
