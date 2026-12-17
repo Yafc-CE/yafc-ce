@@ -264,7 +264,12 @@ public partial class ImGui {
 
         textCache.PurgeUnused();
         CollectCustomCache?.Invoke();
-        Repaint();
+
+        // A rebuild during rendering is drawn in the same frame. A repaint request would leave the main window, which rebuilds on every
+        // repaint, always waiting for a repaint, so it would draw a new frame on every event.
+        if (window?.rendering != true) {
+            Repaint();
+        }
     }
 
     public void MouseMove(int mouseDownButton) {

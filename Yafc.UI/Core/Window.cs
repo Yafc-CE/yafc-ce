@@ -20,6 +20,7 @@ public abstract class Window : IDisposable {
     internal bool visible;
     internal bool closed;
     internal long nextRepaintTime = long.MaxValue;
+    internal bool rendering;
     public float DisplayScale { get; private set; } = 1f;
     internal float pixelsPerUnit { get => UnitsToDips(DisplayScale); }
     public virtual SchemeColor backgroundColor => SchemeColor.Background;
@@ -140,13 +141,19 @@ public abstract class Window : IDisposable {
 
         OnRepaint();
         repaintRequired = false;
+        rendering = true;
 
-        if (rootGui.IsRebuildRequired()) {
-            _ = rootGui.CalculateState(surface, size.X);
+        try {
+            if (rootGui.IsRebuildRequired()) {
+                _ = rootGui.CalculateState(surface, size.X);
+            }
+
+            MainRender();
+            surface.Present();
         }
-
-        MainRender();
-        surface.Present();
+        finally {
+            rendering = false;
+        }
     }
 
     protected virtual void MainRender() {
