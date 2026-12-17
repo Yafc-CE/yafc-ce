@@ -1053,7 +1053,7 @@ goodsHaveNoProduction:;
 
             FavoriteFuelSet? newSet = fuels.Count > 1 ? preferences.AddFavoriteFuelSet(fuels) : null;
 
-            foreach (var recipe in GetRecipesRecursive()) {
+            foreach (RecipeRow recipe in GetRecipesRecursive()) {
                 if (recipe.entity is null || !recipe.entity.target.energy.fuels.Any(fuels.Contains)) {
                     continue;
                 }

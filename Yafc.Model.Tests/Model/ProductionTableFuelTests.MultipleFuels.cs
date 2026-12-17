@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -393,7 +394,7 @@ public partial class ProductionTableFuelTests {
         RecipeRow row = AddSmelter(table, "coal");
         row.entity = CrafterWithQuality("assembling-machine-e1");
         row.KeepAcceptedFuels();
-        var electricFuels = row.fuels.ToList();
+        List<IObjectWithQuality<Goods>> electricFuels = [.. row.fuels];
 
         row.SetFuelSet(set);
 
