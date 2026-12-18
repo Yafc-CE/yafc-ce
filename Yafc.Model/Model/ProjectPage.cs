@@ -18,14 +18,12 @@ public class ProjectPage : ModelObject<Project> {
     [SkipSerialization]
     public bool canDelete => contentType != typeof(Summary);
 
-    private uint lastSolvedVersion;
-    private uint currentSolvingVersion;
-    private uint actualVersion;
+    private readonly SolveState solveState;
     public event Action<bool>? contentChanged;
 
     public ProjectPage(Project project, Type contentType, Guid guid = default) : base(project) {
         this.guid = guid == default ? Guid.NewGuid() : guid;
-        actualVersion = project.projectVersion;
+        solveState = new SolveState(project, () => active, SolveContent, ReportSolved);
         this.contentType = contentType;
         content = Activator.CreateInstance(contentType, this) as ProjectPageContents
             ?? throw new ArgumentException($"{nameof(contentType)} must derive from {nameof(ProjectPageContents)}", nameof(contentType));
@@ -42,25 +40,16 @@ public class ProjectPage : ModelObject<Project> {
 
     public void SetActive() {
         active = true;
-        _ = CheckSolve();
+        _ = solveState.CheckSolve();
     }
 
     public void SetInactive() => active = false;
 
-    public void SetToRecalculate() {
-        lastSolvedVersion = 0;
-        if (currentSolvingVersion > 0) {
-            currentSolvingVersion = 1;
-        }
-        else {
-            _ = CheckSolve();
-        }
-    }
+    public void SetToRecalculate() => solveState.SetToRecalculate();
 
     public void ContentChanged(bool visualOnly) {
         if (!visualOnly) {
-            actualVersion = hierarchyVersion;
-            _ = CheckSolve();
+            solveState.ModelChanged(hierarchyVersion);
         }
         contentChanged?.Invoke(visualOnly);
     }
@@ -72,44 +61,27 @@ public class ProjectPage : ModelObject<Project> {
         return Task.CompletedTask;
     }
 
-    private Task CheckSolve() {
-        if (active && IsSolutionStale()) {
-            return RunSolveJob();
-        }
-        return Task.CompletedTask;
-    }
-
-    public bool IsSolutionStale() => content != null && actualVersion > lastSolvedVersion && currentSolvingVersion == 0;
+    public bool IsSolutionStale() => solveState.IsStale();
 
     protected internal override void ThisChanged(bool visualOnly) {
         // Don't propagate page changes to project
     }
 
     public async Task<string?> ExternalSolve() {
-        if (!IsSolutionStale()) {
-            return modelError;
-        }
+        await solveState.ExternalSolve();
 
-        currentSolvingVersion = actualVersion;
-        try {
-            string? error = await content.Solve(this);
-            await owner.modelThreadSwitcher.SwitchToForeground();
-            modelError = error;
-
-            return error;
-        }
-        finally {
-            await owner.modelThreadSwitcher.SwitchToForeground();
-            lastSolvedVersion = currentSolvingVersion;
-            currentSolvingVersion = 0;
-        }
+        return modelError;
     }
 
-    public async Task RunSolveJob() {
-        _ = await ExternalSolve();
-        contentChanged?.Invoke(false);
-        await CheckSolve();
+    public Task RunSolveJob() => solveState.RunSolveJob();
+
+    private async Task SolveContent() {
+        string? error = await content.Solve(this);
+        await owner.modelThreadSwitcher.SwitchToForeground();
+        modelError = error;
     }
+
+    private void ReportSolved() => contentChanged?.Invoke(false);
 }
 
 public abstract class ProjectPageContents(ModelObject page) : ModelObject<ModelObject>(page) {

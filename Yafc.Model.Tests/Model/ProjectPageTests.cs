@@ -224,6 +224,16 @@ public class ProjectPageTests {
         Assert.Equal(1, switcher.solves);
     }
 
+    [Fact]
+    public async Task ExternalSolve_ThatThrows_AllowsTheNextSolve() {
+        SolveState state = new(new Project(), isActive: () => false, solve: () => throw new InvalidOperationException(), reportSolved: () => { });
+
+        _ = await Assert.ThrowsAsync<InvalidOperationException>(state.ExternalSolve);
+        state.SetToRecalculate();
+
+        Assert.True(state.IsStale());
+    }
+
     private static (Project project, ProjectPage page, ProductionTable table, HoldingModelThreadSwitcher switcher) CreatePage() {
         HoldingModelThreadSwitcher switcher = new();
         Project project = new() { modelThreadSwitcher = switcher };
