@@ -79,7 +79,7 @@ internal sealed class Phase1Lp : IDisposable {
         }
 
         for (int column = 0; column < vars.Length; column++) {
-            foreach (var (row, amount) in model.columnEntries[column]) {
+            foreach ((int row, double amount) in model.columnEntries[column]) {
                 constraints[row]!.SetCoefficient(vars[column], amount); // null-forgiving: entries are never on free rows.
             }
         }
@@ -132,7 +132,7 @@ internal sealed class Phase1Lp : IDisposable {
     internal static long IterationLimit(RangeModel model) => Math.Max(10_000, 10L * ((3L * model.rowCount) + model.columnCount));
 
     private void SetRowBounds(int row, double[] chestAmounts) {
-        var (min, max) = model.RowBounds(row, chestAmounts, copy, target);
+        (double min, double max) = model.RowBounds(row, chestAmounts, copy, target);
         double factor = model.solverFactor;
         constraints[row]!.SetBounds(min * factor, max * factor); // null-forgiving: only called for rows that are not free.
     }
@@ -167,7 +167,7 @@ internal sealed class Phase1Lp : IDisposable {
             }
         }
 
-        foreach (var chest in model.chests) {
+        foreach (RangeChest chest in model.chests) {
             SetRowBounds(chest.row, chestAmounts);
         }
 

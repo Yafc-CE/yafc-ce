@@ -137,13 +137,13 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
     /// could be the reason (see <see cref="ProductionTable.GetInfeasibilityCandidates"/>).
     /// </summary>
     public Solution Solve() {
-        using var solver = DataUtils.CreateSolver();
-        var objective = solver.Objective();
+        using Solver solver = DataUtils.CreateSolver();
+        Objective objective = solver.Objective();
         objective.SetMinimization();
         Variable[] vars = new Variable[recipes.Count];
 
         for (int i = 0; i < vars.Length; i++) {
-            var variable = solver.MakeNumVar(0f, double.PositiveInfinity, columnNames[i]);
+            Variable variable = solver.MakeNumVar(0f, double.PositiveInfinity, columnNames[i]);
 
             if (fixedRecipesPerSecond[i] is double fixedRps) {
                 variable.SetBounds(fixedRps, fixedRps);
@@ -159,7 +159,7 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
             constraints[i] = solver.MakeConstraint(rowMin[i] + Math.Min(allowed, 0), rowMax[i] + Math.Max(allowed, 0), rowNames[i]);
         }
 
-        foreach (var (row, column, amount) in coefficients) {
+        foreach ((int row, int column, float amount) in coefficients) {
             constraints[row].SetCoefficient(vars[column], amount);
         }
 
@@ -167,13 +167,13 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
             objective.SetCoefficient(vars[i], columnCosts[i]);
         }
 
-        var result = solver.Solve();
+        Solver.ResultStatus result = solver.Solve();
 
         if (result is not Solver.ResultStatus.FEASIBLE and not Solver.ResultStatus.OPTIMAL) {
             // The presolve can fail numerically (ABNORMAL), or make a feasible model look infeasible (https://github.com/google/or-tools/issues/5796).
             // The diagnostics below also solve without it.
             solver.DisablePresolve();
-            var presolveResult = result;
+            Solver.ResultStatus presolveResult = result;
             result = solver.Solve();
 
             logger.Information("Solver returned {presolveResult} with the presolve, and {result} without it", presolveResult, result);
@@ -185,24 +185,24 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
         if (result is not Solver.ResultStatus.FEASIBLE and not Solver.ResultStatus.OPTIMAL) {
             diagnosticsRan = true;
             objective.Clear();
-            var (deadlocks, splits) = ProductionTable.GetInfeasibilityCandidates(recipes);
+            (List<IProductionLink> deadlocks, List<IProductionLink> splits) = ProductionTable.GetInfeasibilityCandidates(recipes);
 
             // Solution does not exist. Adding slack variables to find the reason
-            foreach (var link in deadlocks) {
+            foreach (IProductionLink link in deadlocks) {
                 // Adding negative slack to possible deadlocks (loops)
-                var constraint = constraints[link.solverIndex];
+                Constraint constraint = constraints[link.solverIndex];
                 float cost = MathF.Abs(link.goods.target.Cost());
-                var negativeSlack = solver.MakeNumVar(0d, double.PositiveInfinity, "negative-slack." + link.goods.QualityName());
+                Variable negativeSlack = solver.MakeNumVar(0d, double.PositiveInfinity, "negative-slack." + link.goods.QualityName());
                 constraint.SetCoefficient(negativeSlack, cost);
                 objective.SetCoefficient(negativeSlack, 1f);
                 slackVars[link.solverIndex].negative = negativeSlack;
             }
 
-            foreach (var link in splits) {
+            foreach (IProductionLink link in splits) {
                 // Adding positive slack to splits
                 float cost = MathF.Abs(link.goods.target.Cost());
-                var constraint = constraints[link.solverIndex];
-                var positiveSlack = solver.MakeNumVar(0d, double.PositiveInfinity, "positive-slack." + link.goods.QualityName());
+                Constraint constraint = constraints[link.solverIndex];
+                Variable positiveSlack = solver.MakeNumVar(0d, double.PositiveInfinity, "positive-slack." + link.goods.QualityName());
                 constraint.SetCoefficient(positiveSlack, -cost);
                 objective.SetCoefficient(positiveSlack, 1f);
                 slackVars[link.solverIndex].positive = positiveSlack;
@@ -222,7 +222,7 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
 
         if (diagnosticsRan) {
             for (int i = 0; i < slackVars.Length; i++) {
-                var (posSlack, negSlack) = slackVars[i];
+                (Variable? posSlack, Variable? negSlack) = slackVars[i];
 
                 if (posSlack is not null && posSlack.BasisStatus() != Solver.BasisStatus.AT_LOWER_BOUND) {
                     positiveSlackValues[i] = posSlack.SolutionValue();

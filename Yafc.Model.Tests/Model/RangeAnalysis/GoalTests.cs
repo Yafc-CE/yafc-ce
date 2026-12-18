@@ -31,7 +31,7 @@ public class GoalTests {
 
     [Fact]
     public void Cone_FindsTheChestThatGetsNothing() {
-        var (model, a, b) = WasteConsumer();
+        (RangeModel model, int a, int b) = WasteConsumer();
 
         Assert.Equal(StateClass.Unbalanced, Cone(model, [true, false], a)); // A alone: its waste has nowhere to go.
         Assert.Equal(StateClass.Balanced, Cone(model, [false, true], b));
@@ -41,7 +41,7 @@ public class GoalTests {
     [Fact]
     public void Cone_OpensAFullChestWithAMinimum() {
         // A full chest B still takes up to its minimum, so make-b can consume half of the waste of A: A slows down but does not stall.
-        var (model, a, _) = WasteConsumer(bMin: 0.5);
+        (RangeModel model, int a, _) = WasteConsumer(bMin: 0.5);
 
         Assert.Equal(StateClass.Balanced, Cone(model, [true, false], a));
         using Phase1Lp real = new(model, RangeCopy.Real);
@@ -75,7 +75,7 @@ public class GoalTests {
 
     [Fact]
     public void Share_IsOneForABalancedState_AndTheEqualSplitOtherwise() {
-        var (model, _, _) = WasteConsumer(bMin: 0.5);
+        (RangeModel model, _, _) = WasteConsumer(bMin: 0.5);
 
         Assert.Equal(1, Share(model, [true, true]), ShareTolerance);
         Assert.Equal(0.5, Share(model, [true, false]), ShareTolerance); // The full chest B takes half of the waste of A.

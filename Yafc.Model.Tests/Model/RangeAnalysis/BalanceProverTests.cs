@@ -80,7 +80,7 @@ public class BalanceProverTests {
     [InlineData(1e9)]
     public void WasteConsumer_IsDecidedAtAnyScale(double scale) {
         // GLOP's tolerances are absolute, so the LPs solve for scaled rates (RangeModel.solverFactor); the threshold is relative to the amounts.
-        static RangeModel Build(double scale, bool withVoid) {
+        static RangeModel build(double scale, bool withVoid) {
             RangeModelBuilder builder = new();
             int a = builder.Chest(0, scale);
             int b = builder.Chest(0, scale);
@@ -96,13 +96,13 @@ public class BalanceProverTests {
             return builder.Build(RangeModel.NoiseShare * 2 * scale);
         }
 
-        RangeModel model = Build(scale, withVoid: false);
+        RangeModel model = build(scale, withVoid: false);
         StageAResult result = RangeModelBuilder.RunStageA(model);
 
         Assert.Equal(StageAStatus.Stall, result.status);
         Assert.Equal([true, false], result.witness);
         Assert.Equal(scale, Assert.Single(Phase1Lp.Imbalances(model, result.witnessSolution!)).amount, scale * 1e-6);
-        Assert.Equal(StageAStatus.Proven, RangeModelBuilder.RunStageA(Build(scale, withVoid: true)).status);
+        Assert.Equal(StageAStatus.Proven, RangeModelBuilder.RunStageA(build(scale, withVoid: true)).status);
     }
 
     [Fact]
@@ -435,21 +435,21 @@ public class BalanceProverTests {
         Assert.Equal(StateClass.Unbalanced, lp.Evaluate(model.ChestAmounts(witness)).status);
         Assert.Equal(shares.Evaluate(model.ChestAmounts(witness)), result.description!.share, 1e-6);
 
-        double? Share(bool[] state) => lp.Evaluate(model.ChestAmounts(state)).status == StateClass.Unbalanced
+        double? share(bool[] state) => lp.Evaluate(model.ChestAmounts(state)).status == StateClass.Unbalanced
             ? shares.Evaluate(model.ChestAmounts(state)) : null;
 
         bool[] allRequesting = [.. Enumerable.Repeat(true, n)];
         bool[][] candidates = [allRequesting, new bool[n], .. Enumerable.Range(0, n).Select(i => Enumerable.Range(0, n).Select(j => j == i).ToArray())];
 
         foreach (bool[] candidate in candidates) {
-            Assert.True(!(Share(candidate) < result.description.share - ShareLp.Noise), "A candidate is worse than the witness.");
+            Assert.False(share(candidate) < result.description.share - ShareLp.Noise, "A candidate is worse than the witness.");
         }
 
         for (int i = 0; i < n; i++) {
             if (!witness[i]) {
                 bool[] moved = (bool[])witness.Clone();
                 moved[i] = true;
-                Assert.True(!(Share(moved) <= result.description.share + ShareLp.Noise), $"Chest {i} can be moved back.");
+                Assert.False(share(moved) <= result.description.share + ShareLp.Noise, $"Chest {i} can be moved back.");
             }
         }
     }
@@ -465,7 +465,7 @@ public class BalanceProverTests {
         Random random = new(5);
         RangeModel model = RangeModelBuilder.Random(random, Threshold, general: true);
 
-        Solver.ResultStatus Solve(long iterationLimit, out long iterations) {
+        Solver.ResultStatus solve(long iterationLimit, out long iterations) {
             // max Σ x such that 30 random rows A x ≤ 1: presolve cannot solve it, so the simplex needs several iterations.
             using Solver solver = Phase1Lp.CreateGlop(dualSimplex, iterationLimit);
             Variable[] x = [.. Enumerable.Range(0, 30).Select(j => solver.MakeNumVar(0, double.PositiveInfinity, "x" + j))];
@@ -490,9 +490,9 @@ public class BalanceProverTests {
             return status;
         }
 
-        Assert.Equal(Solver.ResultStatus.OPTIMAL, Solve(Phase1Lp.IterationLimit(model), out long needed));
+        Assert.Equal(Solver.ResultStatus.OPTIMAL, solve(Phase1Lp.IterationLimit(model), out long needed));
         Assert.True(needed > 2, $"Only {needed} iterations.");
-        Assert.NotEqual(Solver.ResultStatus.OPTIMAL, Solve(1, out long stopped));
+        Assert.NotEqual(Solver.ResultStatus.OPTIMAL, solve(1, out long stopped));
         Assert.True(stopped <= 1, $"{stopped} iterations.");
     }
 }

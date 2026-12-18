@@ -63,7 +63,7 @@ internal sealed class ShareLp : IDisposable {
 
         foreach (int row in model.goalRows) {
             // The goal's amount is replaced by its delivery: production minus consumption, minus the delivery, is within the bounds of 0.
-            var (min, max) = RangeModel.Bounds(model.rowKinds[row], 0);
+            (double min, double max) = RangeModel.Bounds(model.rowKinds[row], 0);
             Constraint constraint = rows[row]!; // null-forgiving: goal rows are not free.
             constraint.SetBounds(min, max);
             Variable delivery = solver.MakeNumVar(0, 0, "a" + row);
@@ -82,14 +82,14 @@ internal sealed class ShareLp : IDisposable {
         for (int column = 0; column < model.columnCount; column++) {
             Variable variable = solver.MakeNumVar(0, double.PositiveInfinity, model.columnNames[column]);
 
-            foreach (var (row, amount) in model.columnEntries[column]) {
+            foreach ((int row, double amount) in model.columnEntries[column]) {
                 rows[row]!.SetCoefficient(variable, amount); // null-forgiving: entries are never on free rows.
             }
         }
     }
 
     private void SetRowBounds(int row, double[] chestAmounts) {
-        var (min, max) = model.RowBounds(row, chestAmounts, RangeCopy.Real, -1);
+        (double min, double max) = model.RowBounds(row, chestAmounts, RangeCopy.Real, -1);
         rows[row]!.SetBounds(min * model.solverFactor, max * model.solverFactor); // null-forgiving: only called for rows that are not free.
     }
 

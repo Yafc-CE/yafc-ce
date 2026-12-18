@@ -29,13 +29,13 @@ public class ProductionTableRangeTests {
     /// of the waste, and the recipes make-a, make-b and make-b-alt.
     /// </summary>
     private static Sheet CreateSheet() {
-        var (project, page, table) = CreateEmptySheet();
+        (Project project, ProjectPage page, ProductionTable table) = CreateEmptySheet();
 
         foreach (string recipe in new[] { "make-a", "make-b", "make-b-alt" }) {
             table.AddRecipe(Database.recipes.all.Single(r => r.name == recipe).With(Quality.Normal), DataUtils.DeterministicComparer);
         }
 
-        ProductionLink Link(string name, float amount) {
+        ProductionLink createLink(string name, float amount) {
             Assert.True(table.CreateLink(Database.items.all.Single(i => i.name == name).With(Quality.Normal)));
             ProductionLink link = table.links[^1];
             link.amount = amount;
@@ -43,7 +43,7 @@ public class ProductionTableRangeTests {
             return link;
         }
 
-        ProductionLink a = Link("a", 1), b = Link("b", 1), waste = Link("waste", 0);
+        ProductionLink a = createLink("a", 1), b = createLink("b", 1), waste = createLink("waste", 0);
         table.rangeAnalysisEnabled = true;
 
         return new Sheet(project, page, table, a, b, waste);
@@ -201,7 +201,7 @@ public class ProductionTableRangeTests {
     public async Task ScenarioImbalance_IsMarkedOnAnImplicitLink() {
         // ProductionTableRangeTests.ScenarioImbalance_IsMarkedOnAnImplicitLink.lua: the uncommon pack of make-pack goes to research through an
         // implicit link, which each build of the sheet creates again.
-        var (_, page, table) = CreateEmptySheet();
+        (_, ProjectPage page, ProductionTable table) = CreateEmptySheet();
         table.AddRecipe(Database.technologies.all.Single(t => t.name == "research").With(Quality.Normal), DataUtils.DeterministicComparer);
         Quality uncommon = Database.qualities.all.Single(q => q.name == "uncommon");
         table.AddRecipe(Database.recipes.all.Single(r => r.name == "make-pack").With(uncommon), DataUtils.DeterministicComparer);
@@ -434,15 +434,15 @@ public class ProductionTableRangeTests {
 
     [Fact]
     public void WorseScenario_IsAStallOrALowerShare() {
-        ChestScenario Scenario(bool stall, double share) => new([], [], [], analysed: true) { stall = stall, share = share };
-        ChestScenario stall = Scenario(true, 0), slow = Scenario(false, 0.4), slower = Scenario(false, 0.3);
+        static ChestScenario scenario(bool stall, double share) => new([], [], [], analysed: true) { stall = stall, share = share };
+        ChestScenario stall = scenario(true, 0), slow = scenario(false, 0.4), slower = scenario(false, 0.3);
 
         Assert.True(stall.IsWorseThan(slow));
         Assert.False(slow.IsWorseThan(stall));
-        Assert.False(stall.IsWorseThan(Scenario(true, 0))); // Stalls are not compared.
+        Assert.False(stall.IsWorseThan(scenario(true, 0))); // Stalls are not compared.
         Assert.True(slower.IsWorseThan(slow));
         Assert.False(slow.IsWorseThan(slower));
-        Assert.False(Scenario(false, 0.4 - (ShareLp.Noise / 2)).IsWorseThan(slow)); // Within the noise of the solver.
+        Assert.False(scenario(false, 0.4 - (ShareLp.Noise / 2)).IsWorseThan(slow)); // Within the noise of the solver.
     }
 
     [Fact]

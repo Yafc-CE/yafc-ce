@@ -212,7 +212,7 @@ internal sealed class RangeModel {
     public (double min, double max) RowBounds(int row, double[] chestAmounts, RangeCopy copy, int target) {
         int chest = chestOfRow[row];
         double amount = chest >= 0 ? chestAmounts[chest] : copy == RangeCopy.Homogeneous ? 0 : rowAmounts[row];
-        var (min, max) = Bounds(rowKinds[row], amount);
+        (double min, double max) = Bounds(rowKinds[row], amount);
 
         if (copy == RangeCopy.Cone && row != target) {
             // Near the zero plan, only the bounds at 0 constrain the plans.
@@ -242,7 +242,7 @@ internal sealed class RangeModel {
                 continue;
             }
 
-            foreach (var (row, amount) in columnEntries[column]) {
+            foreach ((int row, double amount) in columnEntries[column]) {
                 rowSums[row] += amount * value;
 
                 if (throughputs != null) {
@@ -258,7 +258,7 @@ internal sealed class RangeModel {
                 continue;
             }
 
-            var (min, max) = RowBounds(row, chestAmounts, copy, target);
+            (double min, double max) = RowBounds(row, chestAmounts, copy, target);
             double violation = rowSums[row] > max ? rowSums[row] - max : rowSums[row] < min ? rowSums[row] - min : 0;
 
             if (violation != 0) {
@@ -279,7 +279,8 @@ internal sealed class RangeModel {
         }
 
         for (int column = 0; column < columnCount; column++) {
-            var (entries, otherEntries) = (columnEntries[column], other.columnEntries[column]);
+            (int row, double amount)[] entries = columnEntries[column];
+            (int row, double amount)[] otherEntries = other.columnEntries[column];
 
             if (entries.Length != otherEntries.Length) {
                 return false;
@@ -330,7 +331,7 @@ internal sealed class RangeModel {
 
         List<RangeChest> chests = [];
 
-        foreach (var chest in model.chests) {
+        foreach (SolverModel.Chest chest in model.chests) {
             if (kinds[chest.row] == RangeRowKind.Free) {
                 continue; // Nothing produces the desired product, so its link does not constrain anything.
             }
@@ -349,7 +350,7 @@ internal sealed class RangeModel {
             entries[i] = [];
         }
 
-        foreach (var (row, column, amount) in model.coefficients) {
+        foreach ((int row, int column, float amount) in model.coefficients) {
             if (amount != 0 && kinds[row] != RangeRowKind.Free) {
                 entries[column].Add((row, amount));
             }

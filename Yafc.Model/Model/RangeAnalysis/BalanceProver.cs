@@ -205,7 +205,7 @@ internal static class BalanceProver {
 
         (int goal, bool[] state, int full)? best = null;
 
-        foreach (var (goal, state) in stalls) {
+        foreach ((int goal, bool[] state) in stalls) {
             if (best?.full <= 1) {
                 // Only a stall in the base scenario is simpler.
                 bool[] allRequesting = AllRequesting(n);

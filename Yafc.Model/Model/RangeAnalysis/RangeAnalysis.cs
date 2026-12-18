@@ -253,9 +253,9 @@ public sealed class RangeAnalysis {
         int currentGeneration = generation;
         bool[] state = shown.StateFor(model);
         int[]? goals = stallingGoals;
-        shownTask = EvaluateAsync();
+        shownTask = evaluateAsync();
 
-        async Task EvaluateAsync() {
+        async Task evaluateAsync() {
             ChestScenario evaluated;
 
             try {
@@ -312,9 +312,9 @@ public sealed class RangeAnalysis {
 
         try {
             await Task.Delay(debounce, token);
-            await Publish(new RangeAnalysisResult(RangeAnalysisStatus.Analysing));
-            _ = PublishAfterDelay();
-            final = await Task.Run(() => CreateResult(model, BalanceProver.Run(model, recheck, token, Progress), shownState), token);
+            await publish(new RangeAnalysisResult(RangeAnalysisStatus.Analysing));
+            _ = publishAfterDelay();
+            final = await Task.Run(() => CreateResult(model, BalanceProver.Run(model, recheck, token, reportProgress), shownState), token);
         }
         catch (OperationCanceledException) {
             return;
@@ -337,7 +337,7 @@ public sealed class RangeAnalysis {
         table.ApplyBaseEvaluation();
         page.ContentChanged(true);
 
-        async Task Publish(RangeAnalysisResult progress) {
+        async Task publish(RangeAnalysisResult progress) {
             await switcher.SwitchToForeground();
 
             if (currentGeneration == generation && result.isRunning) {
@@ -353,7 +353,7 @@ public sealed class RangeAnalysis {
         }
 
         // Called on the thread of the analysis.
-        void Progress(StageAResult best) {
+        void reportProgress(StageAResult best) {
             RangeAnalysisResult progress = new(StatusOf(best.status), running: true) {
                 witness = Scenario(model, best.witness!, best.description!), // null-forgiving: the progress is always a witness.
             };
@@ -365,11 +365,11 @@ public sealed class RangeAnalysis {
             }
 
             if (now) {
-                _ = PublishPending();
+                _ = publishPending();
             }
         }
 
-        async Task PublishAfterDelay() {
+        async Task publishAfterDelay() {
             try {
                 await Task.Delay(progressDelay, token);
             }
@@ -381,10 +381,10 @@ public sealed class RangeAnalysis {
                 late = true;
             }
 
-            await PublishPending();
+            await publishPending();
         }
 
-        async Task PublishPending() {
+        async Task publishPending() {
             RangeAnalysisResult? progress;
 
             lock (gate) {
@@ -393,7 +393,7 @@ public sealed class RangeAnalysis {
             }
 
             if (progress != null) {
-                await Publish(progress);
+                await publish(progress);
             }
         }
     }
@@ -411,13 +411,13 @@ public sealed class RangeAnalysis {
         // null-forgiving: an unbalanced result always has a witness and its description.
         ChestScenario? witness = stageA.status is StageAStatus.Stall or StageAStatus.Slowdown
             ? Scenario(model, stageA.witness!, stageA.description!) : null;
-        ChestScenario? EvaluateUnlessWitness(bool[] state) => witness != null && state.SequenceEqual(stageA.witness!) ? witness
+        ChestScenario? evaluateUnlessWitness(bool[] state) => witness != null && state.SequenceEqual(stageA.witness!) ? witness
             : Evaluate(model, state, stageA.stallingGoals);
 
         return new RangeAnalysisResult(StatusOf(stageA.status)) {
             witness = witness,
-            shown = shownState == null ? null : EvaluateUnlessWitness(shownState),
-            baseScenario = EvaluateUnlessWitness(BalanceProver.AllRequesting(model.chests.Length)),
+            shown = shownState == null ? null : evaluateUnlessWitness(shownState),
+            baseScenario = evaluateUnlessWitness(BalanceProver.AllRequesting(model.chests.Length)),
             noStallProven = stageA.noStallProven,
             stallingGoals = stageA.stallingGoals,
         };
@@ -491,7 +491,7 @@ public sealed class RangeAnalysis {
     private static List<RangeImbalance> SolveImbalances(RangeModel model, List<RangeRowImbalance> rows) {
         List<RangeImbalance> imbalances = [];
 
-        foreach (var imbalance in rows) {
+        foreach (RangeRowImbalance imbalance in rows) {
             // The amount itself is in the scale, because the solve rounds it to float too (a shortage of a full chest that nothing produces).
             double scale = imbalance.throughput + Math.Abs(imbalance.amount);
             double margin = Math.Max(model.threshold, scale * SolveMarginOfThroughput);
