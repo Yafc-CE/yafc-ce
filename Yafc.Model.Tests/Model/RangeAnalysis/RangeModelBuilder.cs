@@ -160,7 +160,7 @@ internal sealed class RangeModelBuilder {
             double amount = chest >= 0 ? chestAmounts[chest] : model.rowAmounts[row];
 
             if (model.goalRows.Contains(row)) {
-                var (min, max) = RangeModel.Bounds(model.rowKinds[row], 0);
+                (double min, double max) = RangeModel.Bounds(model.rowKinds[row], 0);
                 rows[row] = solver.MakeConstraint(min, max);
                 Variable delivery = solver.MakeNumVar(0, Math.Abs(amount), "a" + row);
                 rows[row].SetCoefficient(delivery, -Math.Sign(chest >= 0 ? 1 : amount));
@@ -170,7 +170,7 @@ internal sealed class RangeModelBuilder {
                 }
             }
             else {
-                var (min, max) = model.RowBounds(row, chestAmounts, RangeCopy.Real, -1);
+                (double min, double max) = model.RowBounds(row, chestAmounts, RangeCopy.Real, -1);
                 rows[row] = solver.MakeConstraint(min, max);
             }
         }
@@ -178,7 +178,7 @@ internal sealed class RangeModelBuilder {
         for (int column = 0; column < model.columnCount; column++) {
             Variable variable = solver.MakeNumVar(0, double.PositiveInfinity, "c" + column);
 
-            foreach (var (row, amount) in model.columnEntries[column]) {
+            foreach ((int row, double amount) in model.columnEntries[column]) {
                 rows[row].SetCoefficient(variable, amount);
             }
         }

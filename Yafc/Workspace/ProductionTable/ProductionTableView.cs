@@ -1887,7 +1887,7 @@ goodsHaveNoProduction:;
         }
         else {
             // No unbalanced scenario (yet): the status of the analysis, which the button of the mode also shows.
-            var (status, hint, _) = DescribeRangeAnalysis(model);
+            (string status, string? hint, _) = DescribeRangeAnalysis(model);
 
             if (analysis?.result.status is RangeAnalysisStatus.BalanceProven or RangeAnalysisStatus.BalanceNotProven) {
                 // Not in the hint itself: the tooltip of the mode button adds the hint of the mode, which already says this.
@@ -1970,7 +1970,7 @@ goodsHaveNoProduction:;
     private static string? ChestsDetails(ChestScenario scenario) => scenario.fullChests.Count == 0 ? null
         : scenario.requestingChests switch {
             [] => LSs.RangeAnalysisAllChestsFullHint,
-            [var alone] => LSs.RangeAnalysisOnlyChestRequestingHint.L(alone.goods.target.locName),
+            [ProductionLink alone] => LSs.RangeAnalysisOnlyChestRequestingHint.L(alone.goods.target.locName),
             _ => LSs.RangeAnalysisFullChestsHint.L(GoodsNames(scenario.fullChests)),
         };
 
@@ -2019,7 +2019,7 @@ goodsHaveNoProduction:;
         }
 
         bool enabled = model.rangeAnalysisEnabled;
-        var (status, hint, color) = enabled ? DescribeRangeAnalysis(model)
+        (string status, string? hint, SchemeColor color) = enabled ? DescribeRangeAnalysis(model)
             : (LSs.RangeAnalysisOff, null, SchemeColor.BackgroundTextFaint);
         string tooltip = LSs.RangeAnalysis + ": " + status + (hint == null ? "" : "\n" + hint) + "\n\n" + LSs.RangeAnalysisHint + "\n\n"
             + (enabled ? LSs.RangeAnalysisClickToSwitchOff : LSs.RangeAnalysisClickToSwitchOn);
@@ -2046,26 +2046,17 @@ goodsHaveNoProduction:;
     private static (string text, string? hint, SchemeColor iconColor) DescribeRangeAnalysis(ProductionTable table) {
         RangeAnalysisResult? result = table.rangeAnalysis?.result;
 
-        switch (result?.status) {
-            case null or RangeAnalysisStatus.Waiting:
-                return (LSs.RangeAnalysisWaiting, null, SchemeColor.BackgroundText);
-            case RangeAnalysisStatus.Analysing:
-                return (LSs.RangeAnalysisSingleChests, LSs.RangeAnalysisSingleChestsHint, SchemeColor.BackgroundText);
-            case RangeAnalysisStatus.StallFound:
-                return (LSs.RangeAnalysisStallFound, null, SchemeColor.Error);
-            case RangeAnalysisStatus.SlowdownFound:
-                return (LSs.RangeAnalysisSlowdownFound, null, SchemeColor.WarningIcon);
-            case RangeAnalysisStatus.BalanceProven when !table.VariableChests().Any():
-                return (LSs.RangeAnalysisNoChests, LSs.RangeAnalysisNoChestsHint, SchemeColor.GreenIcon);
-            case RangeAnalysisStatus.BalanceProven:
-                return (LSs.RangeAnalysisProven, LSs.RangeAnalysisProvenHint, SchemeColor.GreenIcon);
-            case RangeAnalysisStatus.BalanceNotProven when result.noStallProven:
-                return (LSs.RangeAnalysisNoStallNotProven, LSs.RangeAnalysisNoStallNotProvenHint, SchemeColor.BackgroundText);
-            case RangeAnalysisStatus.BalanceNotProven:
-                return (LSs.RangeAnalysisNotProven, LSs.RangeAnalysisNotProvenHint, SchemeColor.BackgroundText);
-            default:
-                return (LSs.RangeAnalysisFailed.L(result.error ?? ""), null, SchemeColor.Error);
-        }
+        return result?.status switch {
+            null or RangeAnalysisStatus.Waiting => (LSs.RangeAnalysisWaiting, null, SchemeColor.BackgroundText),
+            RangeAnalysisStatus.Analysing => (LSs.RangeAnalysisSingleChests, LSs.RangeAnalysisSingleChestsHint, SchemeColor.BackgroundText),
+            RangeAnalysisStatus.StallFound => (LSs.RangeAnalysisStallFound, null, SchemeColor.Error),
+            RangeAnalysisStatus.SlowdownFound => (LSs.RangeAnalysisSlowdownFound, null, SchemeColor.WarningIcon),
+            RangeAnalysisStatus.BalanceProven when !table.VariableChests().Any() => (LSs.RangeAnalysisNoChests, LSs.RangeAnalysisNoChestsHint, SchemeColor.GreenIcon),
+            RangeAnalysisStatus.BalanceProven => (LSs.RangeAnalysisProven, LSs.RangeAnalysisProvenHint, SchemeColor.GreenIcon),
+            RangeAnalysisStatus.BalanceNotProven when result.noStallProven => (LSs.RangeAnalysisNoStallNotProven, LSs.RangeAnalysisNoStallNotProvenHint, SchemeColor.BackgroundText),
+            RangeAnalysisStatus.BalanceNotProven => (LSs.RangeAnalysisNotProven, LSs.RangeAnalysisNotProvenHint, SchemeColor.BackgroundText),
+            _ => (LSs.RangeAnalysisFailed.L(result.error ?? ""), null, SchemeColor.Error),
+        };
     }
 
     /// <summary>The padding of the buttons of the banner: smaller than usual, so that the banner stays one line of text high.</summary>
@@ -2083,11 +2074,11 @@ goodsHaveNoProduction:;
     /// </summary>
     /// <param name="help">The tooltip of the help icon, or <see langword="null"/> for no icon.</param>
     private static void BuildRangeAnalysisBanner(ImGui gui, BannerColor color, bool light, bool updating, string? help, params BannerRow[] rows) {
-        var (background, text) = BannerSchemeColors(color, light);
+        (SchemeColor background, SchemeColor text) = BannerSchemeColors(color, light);
 
         using (gui.EnterGroup(new Padding(0.5f, 0.2f), RectAllocator.LeftAlign, text)) {
             for (int i = 0; i < rows.Length; i++) {
-                (string rowText, string? details, var buttons) = rows[i];
+                (string rowText, string? details, BannerButton[] buttons) = rows[i];
 
                 using (gui.EnterRow(allocator: RectAllocator.RightRow)) {
                     if (i == 0 && help != null) {
@@ -2095,7 +2086,7 @@ goodsHaveNoProduction:;
                         _ = gui.BuildButton(gui.lastRect, SchemeColor.None, SchemeColor.None).WithTooltip(gui, help);
                     }
 
-                    foreach (var (label, action, tooltip) in buttons.Reverse()) {
+                    foreach ((string label, Action action, string? tooltip) in buttons.Reverse()) {
                         ButtonEvent evt = gui.BuildButton(label, padding: BannerButtonPadding);
 
                         if (tooltip != null) {

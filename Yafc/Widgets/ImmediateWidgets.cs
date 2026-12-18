@@ -436,7 +436,7 @@ public static class ImmediateWidgets {
     public static GoodsWithAmountEvent BuildFactorioObjectWithEditableText(this ImGui gui, IFactorioObjectWrapper? obj, string text, out string newText,
         ButtonDisplayStyle buttonDisplayStyle, ObjectTooltipOptions tooltipOptions = default) {
 
-        using var group = gui.EnterGroup(default, RectAllocator.Stretch, spacing: 0f);
+        using ImGui.Context group = gui.EnterGroup(default, RectAllocator.Stretch, spacing: 0f);
         group.SetWidth(buttonDisplayStyle.Size);
         GoodsWithAmountEvent evt = (GoodsWithAmountEvent)gui.BuildFactorioObjectButton(obj, buttonDisplayStyle, tooltipOptions);
 

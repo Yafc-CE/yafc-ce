@@ -197,9 +197,7 @@ public sealed partial class ProductionTable : ProjectPageContents, IComparer<Pro
             ShowScenario(witness);
         }
 
-        if (rangeAnalysis != null) {
-            rangeAnalysis.viewedWitness = witness;
-        }
+        rangeAnalysis?.viewedWitness = witness;
     }
 
     /// <summary>
@@ -229,13 +227,13 @@ public sealed partial class ProductionTable : ProjectPageContents, IComparer<Pro
     internal void ApplyBaseEvaluation() {
         ChestScenario? analysed = AnalysedBaseScenario();
 
-        if (scenario == null && !(SameImbalances(analysed?.imbalances, solvedBase?.imbalances)
-            && SameImbalances(analysed?.solveImbalances, solvedBase?.solveImbalances))) {
+        if (scenario == null && !(sameImbalances(analysed?.imbalances, solvedBase?.imbalances)
+            && sameImbalances(analysed?.solveImbalances, solvedBase?.solveImbalances))) {
 
             (owner as ProjectPage)?.SetToRecalculate();
         }
 
-        static bool SameImbalances(IReadOnlyList<RangeImbalance>? a, IReadOnlyList<RangeImbalance>? b) => (a ?? []).SequenceEqual(b ?? []);
+        static bool sameImbalances(IReadOnlyList<RangeImbalance>? a, IReadOnlyList<RangeImbalance>? b) => (a ?? []).SequenceEqual(b ?? []);
     }
 
     // For deserialization
@@ -711,7 +709,7 @@ match:
             link.flags = link.amount > 0 ? ProductionLink.Flags.HasConsumption : link.amount < 0 ? ProductionLink.Flags.HasProduction : 0;
         }
 
-        foreach (var link in links.Where(IsChest)) {
+        foreach (ProductionLink link in links.Where(IsChest)) {
             model.chests.Add(new SolverModel.Chest(((IProductionLink)link).solverIndex, link.rangeMin, link.amount, link));
         }
 
@@ -792,7 +790,7 @@ match:
         if (builtScenario != null) {
             // Allow the imbalances of the banner, so that the sheet shows them instead of accepting a small one within its tolerance, or
             // describing it by other links in the diagnostics of an infeasible solve.
-            foreach (var imbalance in builtScenario.solveImbalances) {
+            foreach (RangeImbalance imbalance in builtScenario.solveImbalances) {
                 if (FindSameLink(model.links, imbalance.link) is IProductionLink link) {
                     model.rowAllowedImbalance[link.solverIndex] = imbalance.amount;
                 }
@@ -828,8 +826,8 @@ match:
         }
 
         for (int i = 0; i < model.links.Count; i++) {
-            var link = model.links[i];
-            var basisStatus = solution.rowBasisStatus[i];
+            IProductionLink link = model.links[i];
+            Solver.BasisStatus basisStatus = solution.rowBasisStatus[i];
 
             if ((basisStatus == Solver.BasisStatus.BASIC || basisStatus == Solver.BasisStatus.FREE) && (link.notMatchedFlow != 0 || link.algorithm != LinkAlgorithm.Match)) {
                 link.flags |= ProductionLink.Flags.LinkNotMatched;
@@ -882,7 +880,7 @@ match:
     private static void ApplyScenarioImbalances(SolverModel model, ChestScenario scenario) {
         List<IProductionLink> linkList = [];
 
-        foreach (var imbalance in scenario.imbalances) {
+        foreach (RangeImbalance imbalance in scenario.imbalances) {
             if (FindSameLink(model.links, imbalance.link) is IProductionLink link) {
                 // Added to what the infeasibility diagnostics found, if the solve needed them in addition to the allowed imbalance.
                 link.notMatchedFlow += imbalance.amount;
@@ -898,7 +896,7 @@ match:
     /// matching warnings to the recipes that use them and to the recipes of the nested tables that contain them.
     /// </summary>
     private static void MarkNotMatchedLinks(SolverModel model, List<IProductionLink> linkList) {
-        foreach (var link in linkList) {
+        foreach (IProductionLink link in linkList) {
             if (link.notMatchedFlow == 0f) {
                 continue;
             }
@@ -918,10 +916,10 @@ match:
             }
         }
 
-        foreach (var recipe in model.recipes) {
+        foreach (ISolverRow recipe in model.recipes) {
             FindAllRecipeLinks(recipe, linkList, linkList);
 
-            foreach (var link in linkList) {
+            foreach (IProductionLink link in linkList) {
                 if (link.flags.HasFlags(ProductionLink.Flags.LinkRecursiveNotMatched)) {
                     if (link.notMatchedFlow > 0f) {
                         recipe.parameters.warningFlags |= WarningFlags.OverproductionRequired;

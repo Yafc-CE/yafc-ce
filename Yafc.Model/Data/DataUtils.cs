@@ -704,7 +704,7 @@ public static partial class DataUtils {
             return FormatAmount(max, unit);
         }
 
-        var (multiplier, _) = Project.current == null ? (1f, null) : Project.current.ResolveUnitOfMeasure(unit);
+        (float multiplier, _) = Project.current == null ? (1f, null) : Project.current.ResolveUnitOfMeasure(unit);
 
         return FormatAmountRaw(min, multiplier, null, FormatSpec) + "–" + FormatAmount(max, unit);
     }

@@ -133,7 +133,7 @@ public class ProductionTableSolveTests {
         // "recipe" alone has to make the requested 1 dummy_3 per second, whatever "recipe2" does.
         Assert.Equal(1d / 5, producer.recipesPerSecond, 6);
         // The link flow is the total production of dummy_3: 5 per run of "recipe" and 5 per run of "recipe2".
-        Assert.Equal(5 * (1d / 5 + loopRate), link.linkFlow, 5);
+        Assert.Equal(5 * ((1d / 5) + loopRate), link.linkFlow, 5);
         Assert.Equal(ProductionLink.Flags.HasProductionAndConsumption, link.flags);
         Assert.Equal(2, link.capturedRecipes.Count);
         Assert.Contains(link.capturedRecipes, r => r.RecipeRow == producer);
@@ -235,7 +235,7 @@ public class ProductionTableSolveTests {
 
         Assert.Equal(LSs.ProductionTableCostsIgnored.L(), error);
         Assert.Equal(2d, producer.recipesPerSecond, 6);
-        Assert.Equal(6f - 10f * (float)consumer.recipesPerSecond, ash.notMatchedFlow, 3);
+        Assert.Equal(6f - (10f * (float)consumer.recipesPerSecond), ash.notMatchedFlow, 3);
         Assert.Equal(ProductionLink.Flags.HasProductionAndConsumption | ProductionLink.Flags.LinkNotMatched | ProductionLink.Flags.LinkRecursiveNotMatched, ash.flags);
         Assert.Equal(0f, dummy3.notMatchedFlow);
         Assert.Equal(ProductionLink.Flags.HasProductionAndConsumption, dummy3.flags);
