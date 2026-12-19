@@ -68,6 +68,7 @@ Date:
         - Some pages that can be solved exactly showed the error that they cannot, and ignored recipe costs, because the solver failed numerically. The solver now retries such a page without its presolve.
         - The main window no longer sometimes redraws continuously while idle, which used CPU even when it was minimized.
         - Fix the UI lagging behind the mouse on large pages, such as a Summary page with many pages and goods.
+        - Tooltips on a production sheet no longer sometimes show an element one line lower than the one under the mouse. The page header now ends before the scrollbar, like the page.
     Internal changes:
         - Enable diagnostic "CA1061 Do not hide base class methods" as error
         - Enable diagnostic "IDE0052 Remove unread private members" as warning
