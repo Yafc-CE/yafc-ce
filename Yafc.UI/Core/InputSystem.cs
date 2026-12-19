@@ -139,11 +139,14 @@ public sealed class InputSystem {
         else if (hoveringPanel != null) {
             hoveringPanel?.MouseMove(-1);
         }
+
+        mouseOverWindow.HideTooltipIfMouseLeft();
     }
 
     internal void MouseExitWindow(Window window) {
         if (mouseOverWindow == window) {
             mouseOverWindow = null;
+            window.HideTooltipIfMouseLeft();
         }
     }
 
