@@ -278,6 +278,13 @@ public partial class ImGui {
 
         if (currentDraggingObject != null) {
             _ = DoGui(ImGuiAction.MouseDrag);
+
+            // The drag overlay is built by the root gui of the window. During rendering the mouse has not moved, so the overlay
+            // stays in place.
+            if (window?.rendering != true) {
+                window?.Rebuild();
+            }
+
             return;
         }
 
@@ -311,6 +318,8 @@ public partial class ImGui {
         if (currentDraggingObject != null) {
             currentDraggingObject = null;
             rebuildRequested = true;
+            // Removes the drag overlay.
+            window?.Rebuild();
             return;
         }
 
