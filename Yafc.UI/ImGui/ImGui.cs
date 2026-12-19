@@ -94,14 +94,18 @@ public sealed partial class ImGui : IDisposable, IPanel {
     public Vector2 offset {
         get => _offset;
         set {
-            screenRect -= (_offset - value);
-            _offset = value;
+            if (_offset != value) {
+                screenRect -= (_offset - value);
+                _offset = value;
 
+                if (!mousePresent) {
+                    Repaint();
+                }
+            }
+
+            // Also without a change, because the contents may have changed under the mouse.
             if (mousePresent) {
                 MouseMove(InputSystem.Instance.mouseDownButton);
-            }
-            else {
-                Repaint();
             }
         }
     }
