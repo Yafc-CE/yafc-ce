@@ -246,6 +246,15 @@ public abstract class Window : IDisposable {
     }
 
     /// <summary>
+    /// Rebuilds the window if that would hide its tooltip. A mouse move rebuilds only the panel under the mouse, and the window builds the tooltip.
+    /// </summary>
+    internal void HideTooltipIfMouseLeft() {
+        if (tooltip != null && !tooltip.WouldBuild(rootGui)) {
+            Rebuild();
+        }
+    }
+
+    /// <summary>
     /// Rebuilds the open tooltip when Ctrl or Shift is pressed or released, since some tooltips show more while these are held.
     /// </summary>
     internal void ModifierKeysChanged() => tooltip?.Rebuild();
