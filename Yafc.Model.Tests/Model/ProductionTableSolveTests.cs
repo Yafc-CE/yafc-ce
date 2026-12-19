@@ -106,6 +106,26 @@ public class ProductionTableSolveTests {
         Assert.Equal(1.5f, link.notMatchedFlow, 3);
     }
 
+    // The same for the slack of a likely reason: the loop of "recipe2" cannot supply the 1 dummy_3 per second, which is 0.5 units of slack.
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(float.PositiveInfinity)]
+    public async Task Solve_LoopOfGoodsWithoutCost_WeightsItsSlackByTheMostExpensiveGoods(float dummy3Cost) {
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        SetCost("dummy_3", dummy3Cost);
+        SetCost("dummy_1", 2f);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        RecipeRow consumer = AddRecipe(table, "recipe2");
+        ProductionLink link = CreateLink(table, "dummy_3", 1f, LinkAlgorithm.Match);
+        _ = CreateLink(table, "dummy_1", 0f, LinkAlgorithm.Match);
+
+        string error = await table.Solve(page);
+
+        Assert.Equal(LSs.ProductionTableLeastImbalance.L(), error);
+        Assert.Equal(-0.5f, link.notMatchedFlow, 5);
+        Assert.True(consumer.warningFlags.HasFlag(WarningFlags.DeadlockCandidate));
+    }
+
     // "recipe2" makes as much dummy_3 as it uses, so it cannot supply the requested dummy_3. The solver finds that by relaxing the link with
     // a slack variable that is weighted by the cost of the goods, so the missing flow is the requested amount of 1 divided by the cost.
     [Theory]

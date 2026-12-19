@@ -198,13 +198,17 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
         (Variable? positive, Variable? negative)[] slackVars = new (Variable? positive, Variable? negative)[links.Count];
         List<Variable> allSlackVars = [];
 
+        // A cost of 0 would make the slack useless and an infinite cost would break the model, so goods with such a cost, such as the science of
+        // technologies, get the largest cost of the linked goods.
+        float maxCost = links.Select(goodsCost).Where(c => float.IsFinite(c) && c > 0).DefaultIfEmpty(1).Max();
+
         // Solution does not exist. Adding slack variables to find the reason: negative slack to possible deadlocks (loops), positive slack to splits.
         foreach (IProductionLink link in deadlocks) {
-            addSlack(link, negative: true, goodsCost(link));
+            addSlack(link, negative: true);
         }
 
         foreach (IProductionLink link in splits) {
-            addSlack(link, negative: false, goodsCost(link));
+            addSlack(link, negative: false);
         }
 
         result = solver.Solve();
@@ -212,23 +216,14 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
 
         if (result is not Solver.ResultStatus.FEASIBLE and not Solver.ResultStatus.OPTIMAL) {
             // The slack on the likely reasons is not enough, for example with building counts fixed to amounts that do not fit together. Allow the
-            // slack on every link, so that the solution still shows the links that cannot be balanced. A cost of 0 would make the slack useless
-            // and an infinite cost would break the model, so goods without a finite cost, such as the science of technologies, get the largest one.
-            float maxCost = links.Select(goodsCost).Where(c => float.IsFinite(c) && c > 0).DefaultIfEmpty(1).Max();
-
+            // slack on every link, so that the solution still shows the links that cannot be balanced.
             foreach (IProductionLink link in links) {
-                float cost = goodsCost(link);
-
-                if (!float.IsFinite(cost) || cost == 0) {
-                    cost = maxCost;
-                }
-
                 if (slackVars[link.solverIndex].negative == null) {
-                    addSlack(link, negative: true, cost);
+                    addSlack(link, negative: true);
                 }
 
                 if (slackVars[link.solverIndex].positive == null) {
-                    addSlack(link, negative: false, cost);
+                    addSlack(link, negative: false);
                 }
             }
 
@@ -269,7 +264,13 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
         static float goodsCost(IProductionLink link) => MathF.Abs(link.goods.target.Cost());
 
         // Adds a slack variable, for cost of the goods per unit, that lets the link have unmet consumption (negative) or unneeded production.
-        void addSlack(IProductionLink link, bool negative, float cost) {
+        void addSlack(IProductionLink link, bool negative) {
+            float cost = goodsCost(link);
+
+            if (!float.IsFinite(cost) || cost == 0) {
+                cost = maxCost;
+            }
+
             Variable slack = solver.MakeNumVar(0d, double.PositiveInfinity, (negative ? "negative-slack." : "positive-slack.") + link.goods.QualityName());
             constraints[link.solverIndex].SetCoefficient(slack, negative ? cost : -cost);
             objective.SetCoefficient(slack, 1f);
