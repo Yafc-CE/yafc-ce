@@ -130,9 +130,12 @@ public sealed partial class ImGui : IDisposable, IPanel {
         Repaint();
     }
 
+    /// <summary>
+    /// Calls <see cref="Rebuild"/> for this panel and for the panels drawn inside it.
+    /// </summary>
     public void MarkEverythingForRebuild() {
         CheckMainThread();
-        rebuildRequested = true;
+        Rebuild();
 
         foreach (var sub in panels) {
             sub.data.MarkEverythingForRebuild();
