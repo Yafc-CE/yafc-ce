@@ -343,6 +343,34 @@ public class ProductionTableSolveTests {
         Assert.Equal(6.5f, dummy3.notMatchedFlow, 4);
     }
 
+    // The nested table makes 3 ash per second that it cannot use, which is a slack of 3e12 with an ash cost of 1e-12. In the main table,
+    // "recipe" may make only as much ash as one building of "recipe2" uses, so it runs 0.5 times per second, and 7.5 of the 10 requested
+    // dummy_3 are missing. Its cost makes running it slower cheaper, but the slack of the dummy_3 link may not grow by the tolerance of the
+    // ash slack.
+    [Fact]
+    public async Task Solve_SlacksOfVeryDifferentSizes_KeepsTheImbalanceOfEachLink() {
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        SetCost("dummy_3", 1f);
+        SetCost("ash", 1e-12f);
+        SetRecipeCost("recipe", 1f);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        RecipeRow producer = AddRecipe(table, "recipe");
+        _ = AddRecipe(table, "recipe2", 1f);
+        ProductionLink dummy3 = CreateLink(table, "dummy_3", 10f, LinkAlgorithm.Match);
+        _ = CreateLink(table, "ash", 0f, LinkAlgorithm.AllowOverConsumption);
+        (_, ProductionTable nested) = AddNestedTable(table);
+        _ = AddRecipe(nested, "recipe", 10f);
+        _ = AddRecipe(nested, "recipe2", 1f);
+        _ = CreateLink(nested, "ash", 0f, LinkAlgorithm.Match);
+        _ = CreateLink(nested, "dummy_3", 0f, LinkAlgorithm.AllowOverProduction);
+
+        string error = await table.Solve(page);
+
+        Assert.Equal(LSs.ProductionTableLeastImbalance.L(), error);
+        Assert.Equal(0.5, producer.recipesPerSecond, 5);
+        Assert.Equal(-7.5f, dummy3.notMatchedFlow, 4);
+    }
+
     [Fact]
     public async Task Solve_RowThatNeedsMoreThanTheBuiltBuildings_ReportsRequiresMoreBuildings() {
         (ProductionTable table, ProjectPage page, RecipeRow producer, RecipeRow consumer, _) = CreateAshSheet(LinkAlgorithm.Match, 0f, 10f, 3f);

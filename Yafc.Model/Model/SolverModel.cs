@@ -22,8 +22,8 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
     private static readonly ILogger logger = Logging.GetLogger<SolverModel>();
 
     /// <summary>
-    /// How much more slack, relative to the least slack, the cheapest solution may use, so that rounding errors of the solver do not make it
-    /// infeasible.
+    /// How much more slack on each link, relative to the solution with the least slack, the cheapest solution may use, so that rounding errors
+    /// of the solver do not make it infeasible.
     /// </summary>
     private const double SlackTolerance = 1e-6;
 
@@ -237,17 +237,13 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
 
         Solution leastSlack = ReadSolution(result, vars, constraints, slackVars, diagnosticsRan: true, costsIgnored: true);
 
-        // The slack solve ignored the recipe costs, so find the cheapest solution that needs no more slack. The unused slack variables stay
-        // at 0, so that the tolerance does not mark the links that the slack solve balanced. Their values must be read before the model changes.
-        List<Variable> unusedSlackVars = allSlackVars.FindAll(slack => slack.SolutionValue() <= 0);
-        Constraint slackLimit = solver.MakeConstraint(double.NegativeInfinity, objective.Value() * (1 + SlackTolerance), "slack-limit");
+        // The slack solve ignored the recipe costs, so find the cheapest solution that needs no more slack on any link. A limit on the total
+        // slack would let a link take the tolerance of a much larger slack, of goods with a much smaller cost. The values must be read before
+        // the model changes.
+        List<double> slackValues = allSlackVars.ConvertAll(slack => Math.Max(slack.SolutionValue(), 0));
 
-        foreach (Variable slack in allSlackVars) {
-            slackLimit.SetCoefficient(slack, 1);
-        }
-
-        foreach (Variable slack in unusedSlackVars) {
-            slack.SetUb(0);
+        for (int i = 0; i < allSlackVars.Count; i++) {
+            allSlackVars[i].SetUb(slackValues[i] * (1 + SlackTolerance));
         }
 
         objective.Clear();
