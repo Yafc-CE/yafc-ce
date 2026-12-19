@@ -658,7 +658,7 @@ match:
     /// Prepares this table, and the tables nested in it, for solving, and creates the <see cref="SolverModel"/> that describes the problem. This updates
     /// the recipe rows and links with the information that does not depend on the solution, so it must be called on the model thread.
     /// </summary>
-    private SolverModel BuildSolverModel() {
+    internal SolverModel BuildSolverModel() {
         List<ISolverRow> allRecipes = [];
         List<IProductionLink> allLinks = [];
         Setup(allRecipes, allLinks, []);
@@ -768,7 +768,59 @@ match:
             }
         }
 
+        AddImportCosts(model);
+
         return model;
+    }
+
+    /// <summary>
+    /// Adds the cost of the goods that the recipes import to the costs of the recipes, so that a recipe that imports intermediate goods does not
+    /// look cheaper than one that makes them. The goods of a link that does not constrain them, or of no link, are imported. A link that allows
+    /// overconsumption imports what its producers do not make, so its producers save that cost.
+    /// A recipe pays only for the net amount of each goods, including its fuel, so it does not pay for the ingredients that it gives back.
+    /// </summary>
+    private static void AddImportCosts(SolverModel model) {
+        for (int i = 0; i < model.recipes.Count; i++) {
+            ISolverRow recipe = model.recipes[i];
+            Dictionary<IObjectWithQuality<Goods>, float> netConsumption = [];
+
+            foreach (SolverIngredient ingredient in recipe.IngredientsForSolver) {
+                netConsumption[ingredient.Goods] = netConsumption.GetValueOrDefault(ingredient.Goods) + ingredient.Amount;
+            }
+
+            foreach (SolverProduct product in recipe.ProductsForSolver) {
+                netConsumption[product.Goods] = netConsumption.GetValueOrDefault(product.Goods) - product.Amount;
+            }
+
+            if (recipe.fuel != null && paysForFuel(recipe)) {
+                netConsumption[recipe.fuel] = netConsumption.GetValueOrDefault(recipe.fuel) + recipe.parameters.fuelUsagePerSecondPerRecipe;
+            }
+
+            foreach ((IObjectWithQuality<Goods> goods, float amount) in netConsumption) {
+                if (!recipe.FindLink(goods, out IProductionLink? link) || !isConstraint(link)) {
+                    model.columnCosts[i] += Math.Max(0f, amount) * price(goods);
+                }
+                else if (link.algorithm == LinkAlgorithm.AllowOverConsumption) {
+                    // Not clamped at 0: the producers save the cost of what they make.
+                    model.columnCosts[i] += amount * price(goods);
+                }
+            }
+        }
+
+        static bool isConstraint(IProductionLink link) => link.flags.HasFlags(ProductionLink.Flags.HasProductionAndConsumption);
+
+        // A negative cost would reward imports, so a recipe that voids imported goods could run without limit. Goods that cannot be
+        // automated have an infinite cost.
+        static float price(IObjectWithQuality<Goods> goods) {
+            float cost = goods.target.Cost();
+
+            return float.IsFinite(cost) && cost > 0 ? cost : 0;
+        }
+
+        // The cost of a recipe that pays the flat price for its energy already includes the energy, so paying for its fuel would count
+        // the energy twice.
+        static bool paysForFuel(ISolverRow recipe)
+            => recipe.RecipeRow?.recipe?.target is not Recipe r || CostAnalysis.Instance.recipeCostBreakdown[r].EnergyCost <= 0;
     }
 
     public override async Task<string?> Solve(ProjectPage page) {
