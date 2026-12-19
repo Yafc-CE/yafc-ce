@@ -144,11 +144,18 @@ public abstract class Tooltip : AttachedPanel {
     protected override bool ShouldBuild(ImGui source, Rect sourceRect, ImGui parent, Rect parentRect) {
         var window = source.window;
 
-        if (InputSystem.Instance.mouseOverWindow != window) {
+        if (InputSystem.Instance.mouseOverWindow != window || !parentRect.Contains(parent.mousePosition)) {
             return false;
         }
 
-        return parentRect.Contains(parent.mousePosition);
+        // The target may be covered by another panel, such as a dropdown, or its panel may no longer be drawn, such as a closed dropdown.
+        for (IPanel? panel = InputSystem.Instance.HitTest(); panel != null; panel = panel.Parent) {
+            if (panel == source) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     protected override Vector2 CalculatePosition(ImGui gui, Rect targetRect, Vector2 contentSize) {
