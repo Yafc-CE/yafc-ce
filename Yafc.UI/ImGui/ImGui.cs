@@ -32,6 +32,19 @@ public interface IPanel {
     bool valid { get; }
 }
 
+public static class PanelExtensions {
+    /// <summary>Returns true if <paramref name="panel"/> is <paramref name="ancestor"/> or one of its descendants.</summary>
+    public static bool IsInside(this IPanel panel, IPanel ancestor) {
+        for (IPanel? current = panel; current != null; current = current.Parent) {
+            if (current == ancestor) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
+
 public interface IRenderable {
     void Render(DrawingSurface surface, SDL.SDL_Rect position, SDL.SDL_Color color);
 }
