@@ -50,6 +50,7 @@ public static partial class Ui {
         while (!quit) {
             ProcessEvents();
             Render();
+            StaleFrameCheck.Run(windows.Values);
             Thread.Sleep(10);
         }
     }
@@ -71,6 +72,7 @@ public static partial class Ui {
             }
 
             long delta = Math.Min(1 + (minNextEvent - timeWatch.ElapsedMilliseconds), int.MaxValue);
+            StaleFrameCheck.LimitWait(ref delta);
             bool hasEvents = (delta <= 0 ? SDL.SDL_PollEvent(out var evt) : SDL.SDL_WaitEventTimeout(out evt, (int)delta)) != 0;
             time = timeWatch.ElapsedMilliseconds;
 
@@ -79,6 +81,8 @@ public static partial class Ui {
             (int x, int y)? pendingMove = null;
 
             while (hasEvents) {
+                StaleFrameCheck.NoteEvent(evt);
+
                 if (evt.type != SDL.SDL_EventType.SDL_MOUSEMOTION) {
                     handlePendingMove();
                 }

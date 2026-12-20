@@ -102,8 +102,10 @@ public sealed class TextCache : ImGuiCache<TextCache, (FontFile.FontSize size, s
     private IntPtr surface;
     internal SDL.SDL_Rect texRect;
     private SDL.SDL_Color curColor = RenderingUtils.White;
+    internal readonly string text;
 
     private TextCache((FontFile.FontSize size, string text, uint wrapWidth) key) {
+        text = key.text;
         surface = key.wrapWidth == uint.MaxValue
             ? SDL_ttf.TTF_RenderUNICODE_Blended(key.size.handle, key.text, RenderingUtils.White)
             : SDL_ttf.TTF_RenderUNICODE_Blended_Wrapped(key.size.handle, key.text, RenderingUtils.White, key.wrapWidth);
