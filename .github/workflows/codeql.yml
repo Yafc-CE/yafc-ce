@@ -1,0 +1,65 @@
+# Scan the code for security problems with CodeQL.
+#
+# This is the "advanced setup" instead of the default setup from the repository
+# settings, because the default setup skips pull requests from forks, and all
+# PRs to this repository come from forks. Don't enable the default setup as
+# well, GitHub refuses the results of this workflow while it is enabled.
+#
+# Besides the C# code it also scans the workflows in .github/workflows.
+
+name: CodeQL
+
+on:
+  push:
+    branches: [ "master" ]
+  pull_request:
+    branches: [ "master" ]
+  schedule:
+    # Weekly, to pick up new queries while nothing is merged.
+    - cron: '17 3 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: csharp
+            build-mode: manual
+          - language: actions
+            build-mode: none
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    - name: Initialize CodeQL
+      uses: github/codeql-action/init@v4
+      with:
+        languages: ${{ matrix.language }}
+        build-mode: ${{ matrix.build-mode }}
+        queries: security-extended
+
+    - name: Install .NET
+      if: matrix.build-mode == 'manual'
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Build
+      if: matrix.build-mode == 'manual'
+      run: dotnet build FactorioCalc.sln --configuration Release
+
+    - name: Analyze
+      uses: github/codeql-action/analyze@v4
+      with:
+        category: /language:${{ matrix.language }}
