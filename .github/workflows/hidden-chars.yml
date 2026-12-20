@@ -1,0 +1,26 @@
+# Check that no file contains characters that are invisible or can hide code,
+# like the private use characters and variation selectors used in recent
+# supply chain attacks. See .github/scripts/check-hidden-chars.py for the list.
+
+name: Hidden characters check
+
+on:
+  push:
+    branches: [ "master" ]
+  pull_request:
+    branches: [ "master" ]
+
+permissions:
+  contents: read
+
+jobs:
+  hidden-chars:
+    name: Check for hidden characters
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    - name: Check for hidden characters
+      run: python3 .github/scripts/check-hidden-chars.py
