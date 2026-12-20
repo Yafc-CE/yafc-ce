@@ -70,7 +70,7 @@ Date:
         - The main window no longer sometimes redraws continuously while idle, which used CPU even when it was minimized.
         - Fix the UI lagging behind the mouse on large pages, such as a Summary page with many pages and goods.
         - Tooltips on a production sheet no longer sometimes show an element one line lower than the one under the mouse. The page header now ends before the scrollbar, like the page.
-        - A page that cannot be solved now marks the links that cannot be balanced also when a loop or split contains goods with a cost of 0, such as 100° neutrons in Py, or without a cost. Yafc only showed an error.
+        - Fix the error "YAFC failed to solve the model and to find deadlock loops", or "This model has numerical errors", when a loop or split of goods that cannot be balanced contains goods with a cost of 0, such as 100° neutrons in Py, or without a cost. Yafc now marks the links of that loop or split.
     Internal changes:
         - Enable diagnostic "CA1061 Do not hide base class methods" as error
         - Enable diagnostic "IDE0052 Remove unread private members" as warning
