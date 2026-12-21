@@ -690,8 +690,12 @@ internal partial class FactorioDataDeserializer {
     }
 
     private const int MaxNoiseExpressionDepth = 4;
-    private static readonly Regex baseDensityRegex = new(@"\bbase_density\s*=\s*([-+0-9.eE]+)", RegexOptions.Compiled);
-    private static readonly Regex noiseExpressionReferenceRegex = new(@"var\('([^']+)'\)|[A-Za-z_][A-Za-z0-9_-]*", RegexOptions.Compiled);
+
+    [GeneratedRegex(@"\bbase_density\s*=\s*([-+0-9.eE]+)", RegexOptions.Compiled)]
+    private static partial Regex baseDensityRegex { get; }
+
+    [GeneratedRegex(@"var\('([^']+)'\)|[A-Za-z_][A-Za-z0-9_-]*", RegexOptions.Compiled)]
+    private static partial Regex noiseExpressionReferenceRegex { get; }
 
     /// <summary>
     /// Estimates the map generation density of an autoplaced entity from one of its noise expressions.
