@@ -11,6 +11,20 @@ The tool exists only in Debug builds. Run YAFC with the environment variable `YA
 YAFC_STALE_FRAME_CHECK=1 dotnet run --project Yafc
 ```
 
+Or with VS Code, launch.json:
+```
+    "configurations": [
+        {
+            "name": "C#: Yafc Debug",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "${workspaceFolder}/Yafc/Yafc.csproj",
+            "env": {
+                "YAFC_STALE_FRAME_CHECK": "1"
+            }
+        }
+    ]
+```
 Each stale frame is logged as a warning, on the console and in `yafc.log`. The entry lists:
 - the panels whose draw commands differ, by path from the root of the window, with up to 12 differing commands of each panel,
   as shown and as freshly built,
