@@ -1,0 +1,159 @@
+# Build the release files when a version tag (like v2.22.0) is pushed, and put
+# them in a draft release. A maintainer checks the draft and publishes it.
+#
+# The files get an attestation, so anyone can verify that a download was built
+# by this workflow from the tagged commit:
+#   gh attestation verify <file> --repo Yafc-CE/yafc-ce
+#
+# Only tags on master are released, so the workflow that runs is always the
+# reviewed one from master. See Docs/HowToRelease.md for the whole process.
+
+name: Release
+
+on:
+  push:
+    tags: [ "v[0-9]+.[0-9]+.[0-9]+" ]
+
+permissions: {}
+
+concurrency:
+  group: release
+
+jobs:
+  # Builds without any write permission, so nothing that runs during the
+  # build (NuGet packages, MSBuild tasks) can change the repository or releases.
+  build:
+    name: Build release files
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Check the tag
+      env:
+        TAG: ${{ github.ref_name }}
+      run: |
+        # The trigger already only matches tags like v2.22.0, but its pattern is less strict.
+        VERSION=${TAG#v}
+        if ! [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::Tag $TAG is not a version like v2.22.0."
+          exit 1
+        fi
+
+        if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+          echo "::error::Tag $TAG is not on master."
+          exit 1
+        fi
+
+        for property in AssemblyVersion FileVersion; do
+          if ! grep -q "<$property>$VERSION</$property>" Yafc/Yafc.csproj; then
+            echo "::error file=Yafc/Yafc.csproj::$property in Yafc.csproj is not $VERSION."
+            exit 1
+          fi
+        done
+
+        # The changelog needs a "Version: x.y.z" line, followed by a filled in "Date:" line.
+        if ! awk -v version="Version: $VERSION" '
+          $0 == version { getline; if ($0 ~ /^Date: *[^ ]/) found = 1 }
+          END { exit !found }' changelog.txt; then
+          echo "::error file=changelog.txt::changelog.txt has no section for version $VERSION with a date."
+          exit 1
+        fi
+
+    - name: Install .NET
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Run the tests
+      env:
+        LD_LIBRARY_PATH: ${{ github.workspace }}/Yafc/lib/linux
+      run: dotnet test
+
+    - name: Build
+      env:
+        TAG: ${{ github.ref_name }}
+      run: |
+        VERSION=${TAG#v}
+
+        dotnet publish Yafc/Yafc.csproj -r win-x64 -c Release -o Build/Windows
+        dotnet publish Yafc/Yafc.csproj -r win-x64 --self-contained -c Release -o Build/Windows-self-contained
+        dotnet publish Yafc/Yafc.csproj -r osx-x64 -c Release -o Build/OSX
+        dotnet publish Yafc/Yafc.csproj -r osx-arm64 -c Release -o Build/OSX-arm64
+        dotnet publish Yafc/Yafc.csproj -r linux-x64 -c Release -o Build/Linux
+        dotnet publish Yafc/Yafc.csproj -r linux-x64 --self-contained -c Release -o Build/Linux-self-contained
+
+        find Build -name "Yafc.I18n.Generator*" -delete
+        find Build -type f -print0 | xargs -0 chmod 644
+        find Build \( -name Yafc -or -name Yafc.exe -or -path "Build/Windows*.dll" -or -type d \) -print0 | xargs -0 chmod 755
+
+        cd Build
+        tar czf "Yafc-CE-Linux-$VERSION.tar.gz" Linux
+        tar czf "Yafc-CE-Linux-self-contained-$VERSION.tar.gz" Linux-self-contained
+        tar czf "Yafc-CE-OSX-intel-$VERSION.tar.gz" OSX
+        tar czf "Yafc-CE-OSX-arm64-$VERSION.tar.gz" OSX-arm64
+        zip -qr "Yafc-CE-Windows-$VERSION.zip" Windows
+        zip -qr "Yafc-CE-Windows-self-contained-$VERSION.zip" Windows-self-contained
+
+    - name: Upload the release files
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: release-files
+        path: |
+          Build/*.tar.gz
+          Build/*.zip
+        if-no-files-found: error
+        retention-days: 7
+
+  release:
+    name: Create draft release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write     # create the draft release
+      id-token: write     # sign the attestation
+      attestations: write # store the attestation
+
+    steps:
+    - name: Download the release files
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: release-files
+        path: release-files
+
+    - name: Attest the release files
+      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      with:
+        subject-path: release-files/*
+
+    - name: Create the draft release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        TAG: ${{ github.ref_name }}
+      run: |
+        # Compare with the latest published release, so stray tags are skipped.
+        PREVIOUS=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+        if [ -n "$PREVIOUS" ]; then
+          gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$TAG" -f previous_tag_name="$PREVIOUS" --jq .body > notes.md
+        else
+          gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$TAG" --jq .body > notes.md
+        fi
+
+        FILE="Yafc-CE-Windows-${TAG#v}.zip"
+        cat >> notes.md <<EOF
+
+        ## Verify a download
+        The files of this release are built by [GitHub Actions](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID) from the tagged commit. You can check that a file you downloaded is one of them with the [GitHub CLI](https://cli.github.com/), for example:
+        \`\`\`
+        gh attestation verify $FILE --repo $GH_REPO
+        \`\`\`
+        EOF
+
+        gh release create "$TAG" release-files/* --draft --verify-tag --title "YAFC-CE $TAG" --notes-file notes.md
