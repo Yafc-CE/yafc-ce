@@ -12,7 +12,7 @@ public class SearchQueryTests {
         Assert.Equal(["iron", "plate"], query.tokens);
         Assert.False(query.tokens is string[]);
 
-        IList<string> tokens = Assert.IsAssignableFrom<IList<string>>(query.tokens);
+        IList<string> tokens = Assert.IsType<IList<string>>(query.tokens, exactMatch: false);
         Assert.True(tokens.IsReadOnly);
         Assert.Throws<NotSupportedException>(() => tokens[0] = "copper");
         Assert.True(query.Match("iron plate"));
