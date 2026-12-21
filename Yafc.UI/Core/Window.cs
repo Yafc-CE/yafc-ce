@@ -101,8 +101,8 @@ public abstract class Window : IDisposable {
             throw new InvalidOperationException($"surface must be set by a derived class before calling {nameof(UpdateDisplayScale)}.");
         }
 
-        SDL.SDL_GetWindowSize(window, out int windowWidth, out int _);
-        SDL.SDL_GetRendererOutputSize(surface.renderer, out int renderWidth, out int _);
+        SDL.SDL_GetWindowSize(window, out int windowWidth, out _);
+        _ = SDL.SDL_GetRendererOutputSize(surface.renderer, out int renderWidth, out _);
         float value = (float)renderWidth / windowWidth;
 
         if (value != DisplayScale) {
