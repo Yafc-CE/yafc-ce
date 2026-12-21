@@ -83,16 +83,10 @@ public static class BlueprintUtilities {
         return blueprint.ToBpString(format);
     }
 
-    private class PlacedEntity {
-        public RecipeRow Recipe { get; }
-        public int X { get; } // Top-left X coordinate
-        public int Y { get; } // Top-left Y coordinate
-
-        public PlacedEntity(RecipeRow recipe, int x, int y) {
-            Recipe = recipe;
-            X = x;
-            Y = y;
-        }
+    private class PlacedEntity(RecipeRow recipe, int x, int y) {
+        public RecipeRow Recipe { get; } = recipe;
+        public int X { get; } = x;
+        public int Y { get; } = y;
     }
 
     private class LayoutResult {
