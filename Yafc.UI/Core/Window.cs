@@ -22,7 +22,7 @@ public abstract class Window : IDisposable {
     internal long nextRepaintTime = long.MaxValue;
     internal bool rendering;
     public float DisplayScale { get; private set; } = 1f;
-    internal float pixelsPerUnit { get => UnitsToDips(DisplayScale); }
+    internal float pixelsPerUnit => UnitsToDips(DisplayScale);
     public virtual SchemeColor backgroundColor => SchemeColor.Background;
 
     private Tooltip? tooltip;
