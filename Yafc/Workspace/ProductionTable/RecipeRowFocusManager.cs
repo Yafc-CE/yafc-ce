@@ -31,9 +31,7 @@ internal sealed class RecipeRowFocusManager {
     /// immediately; otherwise the stale request will be silently overwritten on the next call to
     /// <see cref="RequestFocus"/>.
     /// </remarks>
-    public void RequestFocus(RecipeRow row, RecipeRowFocusTarget target) {
-        _pending = (row, target);
-    }
+    public void RequestFocus(RecipeRow row, RecipeRowFocusTarget target) => _pending = (row, target);
 
     /// <summary>
     /// Cancels any pending focus request for <paramref name="row"/>, releasing the stored reference.
