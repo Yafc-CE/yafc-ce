@@ -9,12 +9,15 @@ public class BackslashTolerantZipArchiveTests : IDisposable {
         using (ZipArchive archive = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true)) {
             // clean entry
             var clean = archive.CreateEntry("mod/info.json");
-            using (var s = clean.Open())
+            using (var s = clean.Open()) {
                 s.Write("clean"u8);
+            }
             // dirty entry - using reflection to do rename to our testcase because ZipArchive normalizes FullName (unlike powershell's compress-archive)
             var dirty = archive.CreateEntry("PLACEHOLDER");
-            using (var s = dirty.Open())
+            using (var s = dirty.Open()) {
                 s.Write("dirty"u8);
+            }
+
             RenameEntry(dirty, "asecretfolder\\info.json");
         }
         ms.Position = 0;
@@ -48,11 +51,14 @@ public class BackslashTolerantZipArchiveTests : IDisposable {
         MemoryStream ms = new MemoryStream();
         using (ZipArchive archive = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true)) {
             archive.CreateEntry("mod/graphics/");
-            using (var s = archive.CreateEntry("mod/info.json").Open())
+            using (var s = archive.CreateEntry("mod/info.json").Open()) {
                 s.Write("first"u8);
+            }
+
             archive.CreateEntry("mod/graphics/");
-            using (var s = archive.CreateEntry("mod/info.json").Open())
+            using (var s = archive.CreateEntry("mod/info.json").Open()) {
                 s.Write("second"u8);
+            }
         }
         ms.Position = 0;
         return ms;
@@ -111,11 +117,15 @@ public class BackslashTolerantZipArchiveTests : IDisposable {
     public void DuplicateEntryNames_AfterNormalization_KeepsFirstEntry() {
         MemoryStream ms = new MemoryStream();
         using (ZipArchive archive = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true)) {
-            using (var s = archive.CreateEntry("mod/info.json").Open())
+            using (var s = archive.CreateEntry("mod/info.json").Open()) {
                 s.Write("first"u8);
+            }
+
             var dup = archive.CreateEntry("PLACEHOLDER");
-            using (var s = dup.Open())
+            using (var s = dup.Open()) {
                 s.Write("second"u8);
+            }
+
             RenameEntry(dup, "mod\\info.json");
         }
         ms.Position = 0;
