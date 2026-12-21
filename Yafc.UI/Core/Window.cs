@@ -103,7 +103,7 @@ public abstract class Window : IDisposable {
 
         SDL.SDL_GetWindowSize(window, out int windowWidth, out int _);
         SDL.SDL_GetRendererOutputSize(surface.renderer, out int renderWidth, out int _);
-        var value = (float)renderWidth / windowWidth;
+        float value = (float)renderWidth / windowWidth;
 
         if (value != DisplayScale) {
             DisplayScale = value;

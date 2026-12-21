@@ -46,7 +46,7 @@ public abstract class PseudoScreen : IKeyboardFocus {
 
             var contentSize = contents.CalculateState(width);
             var position = (screenSize - contentSize) / 2;
-            var contentsRect = new Rect(position, contentSize);
+            Rect contentsRect = new Rect(position, contentSize);
             gui.DrawPanel(contentsRect, contents);
         }
     }

@@ -447,7 +447,7 @@ public static partial class FactorioDataSource {
             foreach (ParameterInfo parameter in loadDataParameters) {
                 if (parameter.Name == "formerAliases") {
                     // Recalculate the names that were included in formerAliases
-                    var aliases = Database.objectsByTypeName.Where(kvp => kvp.Key != kvp.Value.typeDotName).ToDictionary();
+                    Dictionary<string, FactorioObject> aliases = Database.objectsByTypeName.Where(kvp => kvp.Key != kvp.Value.typeDotName).ToDictionary();
                     writeValue(writer, aliases.GetType(), aliases);
                 }
                 else if (parameter.Name != "allObjects") { // Skip allObjects; it's everything we already wrote for Database.objects.all

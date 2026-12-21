@@ -9,7 +9,7 @@ public class ProjectPageTests {
     public async Task ExternalSolve_DefaultThreadSwitcher_CompletesWithoutUiInitialization() {
         ProjectPage page = new(new Project(), typeof(Summary));
 
-        var error = await page.ExternalSolve();
+        string error = await page.ExternalSolve();
 
         Assert.Null(error);
         Assert.False(page.IsSolutionStale());

@@ -73,7 +73,7 @@ internal partial class LuaContext {
         }
         int top = lua_gettop(L);
         int absoluteIndex = index > 0 ? index : top + index + 1;
-        var entries = new List<(string Key, double? Index, string Value)>();
+        List<(string Key, double? Index, string Value)> entries = new List<(string Key, double? Index, string Value)>();
         try {
             lua_pushnil(L);
             while (lua_next(L, absoluteIndex) != 0) {

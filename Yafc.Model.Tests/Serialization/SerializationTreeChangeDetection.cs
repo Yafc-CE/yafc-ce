@@ -189,7 +189,7 @@ public class SerializationTreeChangeDetection {
                     QueueSerializedType(propertyType); // Only for consistency; the queue is initialized with all ModelObjects.
                 }
                 else {
-                    var interfaces = propertyType.GetInterfaces().Where(i => i.IsGenericType).DistinctBy(i => i.GetGenericTypeDefinition()).ToList();
+                    List<Type> interfaces = propertyType.GetInterfaces().Where(i => i.IsGenericType).DistinctBy(i => i.GetGenericTypeDefinition()).ToList();
                     if (interfaces.FirstOrDefault(i => i.GetGenericTypeDefinition() == typeof(IDictionary<,>)) is Type iDictionary) {
                         if (ValueSerializer.IsValueSerializerSupported(iDictionary.GenericTypeArguments[0])
                             && ValueSerializer.IsValueSerializerSupported(iDictionary.GenericTypeArguments[1])) {
@@ -259,7 +259,7 @@ public class SerializationTreeChangeDetection {
                     queueSerializedType(propertyType);
                 }
                 else {
-                    var interfaces = propertyType.GetInterfaces().Where(i => i.IsGenericType).DistinctBy(i => i.GetGenericTypeDefinition()).ToList();
+                    List<Type> interfaces = propertyType.GetInterfaces().Where(i => i.IsGenericType).DistinctBy(i => i.GetGenericTypeDefinition()).ToList();
                     if (interfaces.FirstOrDefault(i => i.GetGenericTypeDefinition() == typeof(IDictionary<,>)) is Type iDictionary) {
                         if (ValueSerializer.IsValueSerializerSupported(iDictionary.GenericTypeArguments[0])
                             && ValueSerializer.IsValueSerializerSupported(iDictionary.GenericTypeArguments[1])) {

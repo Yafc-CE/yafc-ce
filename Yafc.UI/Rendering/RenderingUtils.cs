@@ -49,7 +49,7 @@ public static class RenderingUtils {
     private static SDL.SDL_Color[] BuildLightModeScheme() {
         // Automatically determine array size from the largest enum value
         var maxEnumValue = Enum.GetValues<SchemeColor>().Max();
-        var colors = new SDL.SDL_Color[(int)maxEnumValue + 1];
+        SDL.SDL_Color[] colors = new SDL.SDL_Color[(int)maxEnumValue + 1];
 
         // Local helper function to set colors cleanly
         void Set(SchemeColor schemeColor, SDL.SDL_Color color) => colors[(int)schemeColor] = color;
@@ -180,7 +180,7 @@ public static class RenderingUtils {
     private static SDL.SDL_Color[] BuildDarkModeScheme() {
         // Automatically determine array size from the largest enum value
         var maxEnumValue = Enum.GetValues<SchemeColor>().Max();
-        var colors = new SDL.SDL_Color[(int)maxEnumValue + 1];
+        SDL.SDL_Color[] colors = new SDL.SDL_Color[(int)maxEnumValue + 1];
 
         // Local helper function to set colors cleanly
         void Set(SchemeColor schemeColor, SDL.SDL_Color color) => colors[(int)schemeColor] = color;

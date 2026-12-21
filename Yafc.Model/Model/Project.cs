@@ -113,7 +113,7 @@ public partial class Project : ModelObject {
         static Project read(string path, ErrorCollector collector, bool useMostRecent) {
             Project? project;
 
-            var highestAutosaveIndex = 0;
+            int highestAutosaveIndex = 0;
 
             // Check whether there is an autosave that is saved at a later time than the current save.
             if (useMostRecent) {
@@ -216,7 +216,7 @@ public partial class Project : ModelObject {
 
         if (lastAutoSavedVersion != projectVersion) {
             autosaveIndex = (autosaveIndex % AutosaveRollingLimit) + 1;
-            var fileName = GenerateAutosavePath(attachedFileName, autosaveIndex);
+            string fileName = GenerateAutosavePath(attachedFileName, autosaveIndex);
 
             using (FileStream fs = new FileStream(fileName, FileMode.Create, FileAccess.Write)) {
                 Save(fs);

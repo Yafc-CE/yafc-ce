@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using Xunit;
 
@@ -48,7 +49,7 @@ public class CostAnalysisCrafterTests {
     [Fact]
     public void CostAnalysis_MultiFuelDrill_ComparesTheFuelWithTheFlatPriceAndThePenalty() {
         _ = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Analysis.CostAnalysisCrafterTests.lua");
-        var mining = (Recipe)Database.objectsByTypeName["Mechanics.mining.choice-solid.choice-ore"];
+        Recipe mining = (Recipe)Database.objectsByTypeName["Mechanics.mining.choice-solid.choice-ore"];
         RecipeCostBreakdown breakdown = CostAnalysis.Instance.recipeCostBreakdown[mining];
         float cheapestFuel = MathF.Min(CostAnalysis.Instance.cost[GetItem("wood")], CostAnalysis.Instance.cost[GetItem("peat")]) / 2;
 
@@ -62,7 +63,7 @@ public class CostAnalysisCrafterTests {
     [Fact]
     public void CostAnalysis_DrillsWithDifferentFuels_PayTheFlatPrice() {
         _ = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Analysis.CostAnalysisCrafterTests.lua");
-        var mining = (Recipe)Database.objectsByTypeName["Mechanics.mining.shared-solid.shared-ore"];
+        Recipe mining = (Recipe)Database.objectsByTypeName["Mechanics.mining.shared-solid.shared-ore"];
         RecipeCostBreakdown breakdown = CostAnalysis.Instance.recipeCostBreakdown[mining];
 
         // One drill burns peat or nuggets, the other only nuggets. Nuggets are the only fuel that both burn, but they aren't treated as a
@@ -158,7 +159,7 @@ public class CostAnalysisCrafterTests {
     [Fact]
     public void CostAnalysis_IgnoresBuildingsBehindALockedMilestone_InBothCosts() {
         _ = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Analysis.CostAnalysisCrafterTests.lua");
-        var milestoneAssembler = (EntityCrafter)Database.objectsByTypeName["Entity.a-milestone-assembler"];
+        EntityCrafter milestoneAssembler = (EntityCrafter)Database.objectsByTypeName["Entity.a-milestone-assembler"];
 
         Assert.True(milestoneAssembler.IsAccessible());
         Assert.False(milestoneAssembler.IsAccessibleWithCurrentMilestones());
@@ -212,7 +213,7 @@ public class CostAnalysisCrafterTests {
     [Fact]
     public void CostAnalysis_Mining_KeepsSpeed1_AndTheSmallestDrill() {
         _ = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Analysis.CostAnalysisCrafterTests.lua");
-        var mining = (Recipe)Database.objectsByTypeName["Mechanics.mining.basic-solid.stone"];
+        Recipe mining = (Recipe)Database.objectsByTypeName["Mechanics.mining.basic-solid.stone"];
 
         // The size of the 2-wide drill, at speed 1. The 5-wide drill is faster, but mining doesn't use its speed or its size.
         Assert.Equal((0.1f * 2 * 1.2f) + 0.02f, CostAnalysis.Instance.recipeCost[mining], 1e-3f);
@@ -221,7 +222,7 @@ public class CostAnalysisCrafterTests {
     [Fact]
     public void CostAnalysis_Mining_DoesNotApplyTheRarityPenaltyToTheFuel() {
         _ = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Analysis.CostAnalysisCrafterTests.lua");
-        var mining = (Recipe)Database.objectsByTypeName["Mechanics.mining.rare-solid.ore"];
+        Recipe mining = (Recipe)Database.objectsByTypeName["Mechanics.mining.rare-solid.ore"];
         var costs = CostAnalysis.Instance;
 
         // The drill burns one wood per ore. The penalty for mining rare ore applies to the rest of the cost, but not to that wood, since
@@ -232,7 +233,7 @@ public class CostAnalysisCrafterTests {
     [Fact]
     public void CostAnalysis_Pumping_UsesTheFastestPump_WithItsSpeedAndSize() {
         _ = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Analysis.CostAnalysisCrafterTests.lua");
-        var pumping = (Recipe)Database.objectsByTypeName["Mechanics.pump.water.water"];
+        Recipe pumping = (Recipe)Database.objectsByTypeName["Mechanics.pump.water.water"];
 
         // The big pump is 3 wide and twice as fast, so pumping 1200 water takes half a second. The small pump is 1 wide, but isn't used.
         Assert.Equal((0.1f * 0.5f * 3 * 1.2f) + (1200 * 0.0005f), CostAnalysis.Instance.recipeCost[pumping], 1e-3f);
@@ -241,7 +242,7 @@ public class CostAnalysisCrafterTests {
     [Fact]
     public void CostAnalysis_AgriculturalTower_UsesItsPlots_AndTheWidthOfItsField() {
         _ = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Analysis.CostAnalysisCrafterTests.lua");
-        var planting = (Recipe)Database.objectsByTypeName["Mechanics.plant.seed"];
+        Recipe planting = (Recipe)Database.objectsByTypeName["Mechanics.plant.seed"];
 
         // 48 trees grow at once, so each one takes 80 / 48 seconds. The 7 x 7 grid is 21 tiles wide. The recipe has one ingredient and
         // one product, which are both items.
@@ -253,7 +254,7 @@ public class CostAnalysisCrafterTests {
         _ = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Analysis.CostAnalysisCrafterTests.lua");
 
         foreach (var analysis in new[] { CostAnalysis.Instance, CostAnalysis.InstanceAtMilestones }) {
-            var usedRecipes = Database.recipes.all.Where(r => analysis.flow[r] > 0f).ToList();
+            List<Recipe> usedRecipes = Database.recipes.all.Where(r => analysis.flow[r] > 0f).ToList();
 
             Assert.NotEmpty(usedRecipes);
             Assert.All(usedRecipes, r => Assert.Equal((r.name, 0f), (r.name, analysis.recipeWastePercentage[r])));
