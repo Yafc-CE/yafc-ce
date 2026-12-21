@@ -44,8 +44,8 @@ libSDL2.dylib
 libSDL2_image.dylib
 libSDL2_ttf.dylib
 ```
-- Run `build.sh` to build Yafc. If you get an error `grep: invalid option -- P`, then you need to either remove the mentions of `VERSION` from `build.sh` so `grep` is not used, or you need to install GNU grep with `brew install grep` and change `grep` in `build.sh` to `ggrep`.
-- The folder `Build/OSX` will contain all of the files and should run in place. It will also create an archive `OSX.tar.gz` for the distro.
+- Run `dotnet publish Yafc/Yafc.csproj -c Release -r osx-arm64 -o Build/OSX` to build Yafc, or use `-r osx-x64` for Intel Macs.
+- The folder `Build/OSX` will contain all of the files and should run in place.
 - Make sure you have OpenGL available.
 - To run the app, either use `dotnet Yafc.dll` in the terminal, or run `Yafc` as an executable.
 

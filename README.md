@@ -43,7 +43,7 @@ We also have the following materials to improve your Yafc experience:
 * [Shortcuts](/Docs/Shortcuts.md) for quality of life.
 
 If you want to build Yafc from source, you need to install [.NET 10](https://dotnet.microsoft.com/en-us/download/dotnet/10.0).  
-You can run `build.sh` with [Git Bash](https://git-scm.com/downloads) to build for all systems, or just a single line from it that contains `dotnet publish` to build for your system.
+See [How to build](/Docs/HowToBuild.md) for the command to build it for your system.
 
 ## Project features
 - Works with any combination of mods for Factorio 2.0+. The most recent version that supports Factorio 1.1 is 0.9.1.
