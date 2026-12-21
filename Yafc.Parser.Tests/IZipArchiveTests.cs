@@ -25,9 +25,7 @@ public class IZipArchiveTests {
 
     [Theory]
     [MemberData(nameof(Archives))]
-    internal void GetEntry_FindsExistingEntry(IZipArchive archive) {
-        Assert.NotNull(archive.GetEntry("mod/info.json"));
-    }
+    internal void GetEntry_FindsExistingEntry(IZipArchive archive) => Assert.NotNull(archive.GetEntry("mod/info.json"));
 
     [Theory]
     [MemberData(nameof(Archives))]
