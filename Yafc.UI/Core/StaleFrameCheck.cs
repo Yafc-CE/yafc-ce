@@ -68,9 +68,7 @@ internal static class StaleFrameCheck {
 
         // Use a copy, because a rebuild can open or close windows.
         foreach (Window window in windows.ToArray()) {
-            if (window.closed || !window.visible || window.repaintRequired || window.nextRepaintTime <= Ui.time + 100
-                || InputSystem.Instance.mouseDownButton != -1) {
-
+            if (window.closed || !window.visible || window.repaintRequired || window.nextRepaintTime <= Ui.time + 100 || InputSystem.Instance.mouseDownButton != -1) {
                 continue;
             }
 
@@ -83,6 +81,7 @@ internal static class StaleFrameCheck {
         }
     }
 
+    [Conditional("DEBUG")]
     private static void Check(Window window) {
         Dictionary<string, List<string>> shown = [];
         window.rootGui.CollectDrawCommands(shown, window.rootGui.DescribeBuilder());
@@ -120,6 +119,7 @@ internal static class StaleFrameCheck {
 
 public partial class ImGui {
     /// <summary>Collects the draw commands of this panel and its child panels, as text, by panel path.</summary>
+    [Conditional("DEBUG")]
     internal void CollectDrawCommands(Dictionary<string, List<string>> panelCommands, string path) {
         List<string> commands = [
             .. rects.Select(command => $"rect {command.rect} {command.data} {command.color}"),
