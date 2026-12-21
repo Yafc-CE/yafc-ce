@@ -159,9 +159,7 @@ public partial class MainScreen : WindowMain, IKeyboardFocus, IProgress<(string,
     private void ChangePage(ref ProjectPage? activePage, ProjectPage? newPage, ref ProjectPageView? activePageView, ProjectPageView? newPageView) {
         activePageView?.SetModel(null);
         activePage?.SetInactive();
-        if (activePage != null) {
-            activePage.scroll = activePageView?.scrollY;
-        }
+        activePage?.scroll = activePageView?.scrollY;
         activePage = newPage;
         float? scroll = null;
         if (newPage != null) {
