@@ -658,10 +658,8 @@ public static partial class FactorioDataSource {
         }
 
         public void Dispose() {
-            if (zipArchive != null) {
-                zipArchive.Dispose();
-                zipArchive = null;
-            }
+            zipArchive?.Dispose();
+            zipArchive = null;
         }
 
         [GeneratedRegex("^\\(?([?!~+]?)\\)?\\s*([\\w- ]+?)(?:\\s*[><=]+\\s*[\\d.]*)?\\s*$")]
