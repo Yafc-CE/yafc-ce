@@ -10,12 +10,18 @@ Visible non-ASCII text (translations, symbols like ≥ or μ) is fine. What is r
 - a byte order mark anywhere except at the start of a file
 - files that are not valid UTF-8
 
-Binary files (any file with a NUL byte) are skipped.
+Only files with a known binary extension are skipped. A NUL byte in any other file is reported
+too, because a NUL in a comment doesn't stop the C# compiler and the file must still be checked.
+A new kind of binary file fails the check until its extension is added to BINARY_EXTENSIONS.
 """
 
+import os
 import subprocess
 import sys
 import unicodedata
+
+# Images, fonts and native libraries.
+BINARY_EXTENSIONS = {".a", ".dll", ".dylib", ".gif", ".ico", ".png", ".so", ".ttf"}
 
 ALLOWED_CONTROLS = {"\t", "\n", "\r"}
 BOM = "\N{ZERO WIDTH NO-BREAK SPACE}"
@@ -72,8 +78,6 @@ def check_file(path: str) -> list[tuple[int, int, str]]:
 
 def check_data(data: bytes) -> list[tuple[int, int, str]]:
     """Returns (line, column, message) for each problem in the file contents."""
-    if b"\0" in data:
-        return []
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError as error:
@@ -96,7 +100,7 @@ def main() -> int:
     files = subprocess.run(["git", "ls-files", "-z"], check=True, capture_output=True).stdout
     found = 0
     for path in files.decode("utf-8").split("\0"):
-        if not path:
+        if not path or os.path.splitext(path)[1].lower() in BINARY_EXTENSIONS:
             continue
         for line, column, message in check_file(path):
             # Shown as an annotation on the pull request.
