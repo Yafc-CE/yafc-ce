@@ -576,11 +576,11 @@ public static partial class DataUtils {
 
         amount *= unitMultiplier;
         int idx = MathUtils.Clamp(MathUtils.Floor(MathF.Log10(amount)) + 8, 0, formatSpec.Length - 1);
-        var val = formatSpec[idx];
-        _ = amountBuilder.Append((amount * val.multiplier).ToString(val.format));
+        (char suffix, float multiplier, string format) = formatSpec[idx];
+        _ = amountBuilder.Append((amount * multiplier).ToString(format));
 
-        if (val.suffix != NO) {
-            _ = amountBuilder.Append(val.suffix);
+        if (suffix != NO) {
+            _ = amountBuilder.Append(suffix);
         }
 
         _ = amountBuilder.Append(unitSuffix);

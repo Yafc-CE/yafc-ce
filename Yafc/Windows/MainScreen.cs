@@ -152,9 +152,7 @@ public partial class MainScreen : WindowMain, IKeyboardFocus, IProgress<(string,
         }
     }
 
-    private void ProjectSaveStateChanged(bool unsavedChanges) {
-        UpdateWindowTitle(unsavedChanges);
-    }
+    private void ProjectSaveStateChanged(bool unsavedChanges) => UpdateWindowTitle(unsavedChanges);
 
     private void ChangePage(ref ProjectPage? activePage, ProjectPage? newPage, ref ProjectPageView? activePageView, ProjectPageView? newPageView) {
         activePageView?.SetModel(null);

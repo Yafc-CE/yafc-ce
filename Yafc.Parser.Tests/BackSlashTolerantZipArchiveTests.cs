@@ -24,9 +24,7 @@ public class BackslashTolerantZipArchiveTests : IDisposable {
         TestZip = ms;
     }
 
-    public void Dispose() {
-        TestZip.Position = 0;
-    }
+    public void Dispose() => TestZip.Position = 0;
 
     /**
     ZipArchiveEntry be sealed.

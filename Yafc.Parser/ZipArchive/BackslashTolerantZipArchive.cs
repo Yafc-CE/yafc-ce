@@ -31,7 +31,7 @@ internal sealed class BackslashTolerantZipArchive : IZipArchive {
 
             // Some archives list the same path more than once, either literally or after normalizing the slashes.
             // Keep the first entry, like ZipArchive.GetEntry does.
-            List<BackslashTolerantZipEntry> entries = _archive.Entries.Select(e => new BackslashTolerantZipEntry(e)).DistinctBy(e => e.FullName, StringComparer.Ordinal).ToList();
+            List<BackslashTolerantZipEntry> entries = [.. _archive.Entries.Select(e => new BackslashTolerantZipEntry(e)).DistinctBy(e => e.FullName, StringComparer.Ordinal)];
             _entries = entries.ToDictionary(e => e.FullName, StringComparer.Ordinal);
             Entries = entries.AsReadOnly();
         }

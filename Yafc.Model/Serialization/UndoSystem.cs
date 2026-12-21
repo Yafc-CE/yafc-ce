@@ -19,9 +19,7 @@ public class UndoSystem {
     public UndoSystem() : this(CreateDefaultScheduler()) { }
 
     /// <summary>Initialises a new <see cref="UndoSystem"/> with an explicit <paramref name="scheduler"/>.</summary>
-    public UndoSystem(IUndoBatchScheduler scheduler) {
-        _scheduler = scheduler ?? throw new ArgumentNullException(nameof(scheduler));
-    }
+    public UndoSystem(IUndoBatchScheduler scheduler) => _scheduler = scheduler ?? throw new ArgumentNullException(nameof(scheduler));
 
     private static IUndoBatchScheduler CreateDefaultScheduler()
         => DefaultScheduler is ImmediateUndoBatchScheduler ? new ImmediateUndoBatchScheduler() : DefaultScheduler;
