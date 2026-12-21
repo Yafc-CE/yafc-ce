@@ -5,7 +5,8 @@
 # PRs to this repository come from forks. Don't enable the default setup as
 # well, GitHub refuses the results of this workflow while it is enabled.
 #
-# Besides the C# code it also scans the workflows in .github/workflows.
+# Besides the C# code it also scans the workflows in .github/workflows and the
+# Python scripts.
 
 name: CodeQL
 
@@ -36,6 +37,8 @@ jobs:
           - language: csharp
             build-mode: manual
           - language: actions
+            build-mode: none
+          - language: python
             build-mode: none
 
     steps:
