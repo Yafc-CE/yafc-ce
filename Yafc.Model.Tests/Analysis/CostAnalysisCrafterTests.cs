@@ -254,7 +254,7 @@ public class CostAnalysisCrafterTests {
         _ = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Analysis.CostAnalysisCrafterTests.lua");
 
         foreach (var analysis in new[] { CostAnalysis.Instance, CostAnalysis.InstanceAtMilestones }) {
-            List<Recipe> usedRecipes = Database.recipes.all.Where(r => analysis.flow[r] > 0f).ToList();
+            List<Recipe> usedRecipes = [.. Database.recipes.all.Where(r => analysis.flow[r] > 0f)];
 
             Assert.NotEmpty(usedRecipes);
             Assert.All(usedRecipes, r => Assert.Equal((r.name, 0f), (r.name, analysis.recipeWastePercentage[r])));
