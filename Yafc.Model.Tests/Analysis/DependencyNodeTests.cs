@@ -27,10 +27,9 @@ public class DependencyNodeTests {
         // can satisfy this test by bumping the expected count without touching Draw, which would
         // compile successfully but throw UnreachableException at runtime on the first render.
         // The UnreachableException default branch in Draw() is the runtime safety net.
-        List<Type> concreteSubtypes = typeof(DependencyNode).Assembly
+        List<Type> concreteSubtypes = [.. typeof(DependencyNode).Assembly
             .GetTypes()
-            .Where(t => t.IsSealed && t.IsSubclassOf(typeof(DependencyNode)))
-            .ToList();
+            .Where(t => t.IsSealed && t.IsSubclassOf(typeof(DependencyNode)))];
 
         // If this assertion fails, add or remove a corresponding 'case' in
         // DependencyNodeDrawExtensions.Draw (Yafc/Windows/DependencyNodeDrawExtensions.cs)
