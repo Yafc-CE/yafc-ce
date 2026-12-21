@@ -9,7 +9,7 @@ public class SearchQueryTests {
     public void Tokens_AreReadOnly() {
         SearchQuery query = new("iron plate");
 
-        Assert.Equal(new[] { "iron", "plate" }, query.tokens);
+        Assert.Equal(["iron", "plate"], query.tokens);
         Assert.False(query.tokens is string[]);
 
         IList<string> tokens = Assert.IsAssignableFrom<IList<string>>(query.tokens);
