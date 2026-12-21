@@ -120,9 +120,7 @@ public abstract class Window : IDisposable {
 
     protected internal virtual void WindowResize() { }
 
-    protected internal virtual void SizeChanged() {
-        UpdateDisplayScale();
-    }
+    protected internal virtual void SizeChanged() => UpdateDisplayScale();
 
     protected virtual void OnRepaint() { }
 
