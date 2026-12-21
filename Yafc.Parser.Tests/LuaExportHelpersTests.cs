@@ -90,15 +90,15 @@ public class LuaExportHelpersTests {
         using LuaContext context = CreateContext();
         _ = context.Exec("encoded = helpers.encode_string('hello\\0world'); binary = helpers.encode_string(string.char(0,255,128,65)); assert(not pcall(helpers.encode_string, 123))"u8, "test", "encode");
         // Factorio's output for hello\0world is eNrLSM3JyWcozy/KSQEAGUsEPQ==.
-        static byte[] Inflate(string encoded) {
+        static byte[] inflate(string encoded) {
             using MemoryStream source = new(Convert.FromBase64String(encoded));
             using ZLibStream zlib = new(source, CompressionMode.Decompress);
             using MemoryStream result = new();
             zlib.CopyTo(result);
             return result.ToArray();
         }
-        Assert.Equal(Inflate("eNrLSM3JyWcozy/KSQEAGUsEPQ=="), Inflate((string)context.GetGlobal("encoded")!));
-        Assert.Equal(new byte[] { 0, 255, 128, 65 }, Inflate((string)context.GetGlobal("binary")!));
+        Assert.Equal(inflate("eNrLSM3JyWcozy/KSQEAGUsEPQ=="), inflate((string)context.GetGlobal("encoded")!));
+        Assert.Equal(new byte[] { 0, 255, 128, 65 }, inflate((string)context.GetGlobal("binary")!));
     }
 
     [Theory]
