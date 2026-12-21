@@ -41,7 +41,7 @@ public class ProjectPage : ModelObject<Project> {
     public void GenerateNewGuid() => guid = Guid.NewGuid();
 
     public void SetActive() {
-        this.active = true;
+        active = true;
         _ = CheckSolve();
     }
 
