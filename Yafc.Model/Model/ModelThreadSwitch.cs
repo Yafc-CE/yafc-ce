@@ -6,14 +6,12 @@ namespace Yafc.Model;
 /// <summary>
 /// Represents an awaitable switch between model execution contexts.
 /// </summary>
-public readonly struct ModelThreadSwitch {
-    private readonly IModelThreadSwitchAwaitable? awaitable;
-
-    /// <summary>
-    /// Initializes a new switch that delegates to <paramref name="awaitable"/>.
-    /// </summary>
-    /// <param name="awaitable">The awaitable that performs the context switch, or <see langword="null" /> to complete synchronously.</param>
-    public ModelThreadSwitch(IModelThreadSwitchAwaitable? awaitable) => this.awaitable = awaitable;
+/// <remarks>
+/// Initializes a new switch that delegates to <paramref name="awaitable"/>.
+/// </remarks>
+/// <param name="awaitable">The awaitable that performs the context switch, or <see langword="null" /> to complete synchronously.</param>
+public readonly struct ModelThreadSwitch(IModelThreadSwitchAwaitable? awaitable) {
+    private readonly IModelThreadSwitchAwaitable? awaitable = awaitable;
 
     /// <summary>
     /// Gets the awaiter used by the C# await pattern.
