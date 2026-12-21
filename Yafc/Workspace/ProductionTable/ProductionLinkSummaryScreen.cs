@@ -70,9 +70,7 @@ public class ProductionLinkSummaryScreen : PseudoScreen, INavigationTarget, ICom
                 float localFlow = row.DetermineFlow(link.goods);
 
                 if ((row.FindLink(link.goods, out var otherLink) && otherLink != link)) {
-                    if (!relationLinks.ContainsKey(otherLink)) {
-                        relationLinks.Add(otherLink, []);
-                    }
+                    relationLinks.TryAdd(otherLink, []); // Guarantee that the entry will exist, but don't modify it if it already does.
                     table = relationLinks[otherLink];
                 }
                 else {
