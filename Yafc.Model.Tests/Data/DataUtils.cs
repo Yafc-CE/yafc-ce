@@ -453,7 +453,7 @@ public class DataUtilsTests {
         Assert.Equal(max, parsedMax, max * 0.01f);
     }
 
-    public record DataItem(string input, UnitOfMeasure unit, bool expectedReturn, float expectedOutput = 0, int time = 1, int itemUnit = 0, int fluidUnit = 0, int defaultBeltSpeed = 15);
+    internal record DataItem(string input, UnitOfMeasure unit, bool expectedReturn, float expectedOutput = 0, int time = 1, int itemUnit = 0, int fluidUnit = 0, int defaultBeltSpeed = 15);
 }
 
 
