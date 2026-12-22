@@ -39,6 +39,8 @@ Date:
         - Update the font selection to now only show .ttf and .otf files.
         - Click the name of a page on the Summary page to open that page.
         - Update the solver to add the cost analysis cost of imported goods to the recipes that use them, so a recipe that uses an imported intermediate product no longer looks cheaper than one that makes it. This can change which of the alternative recipes a page uses.
+        - Update the Legacy Summary so a goods column can also be dragged by its icon, not only by its amount.
+        - Update the Legacy Summary so the Other column can be made much wider, like the Ingredients column of a production sheet.
     Fixes:
         - Support prototype-stage JSON and string exports in mods. YAFC suppresses script-output file writes while continuing to load the mod.
         - Cost analysis: mining recipes in Factorio 2.0 were always penalized as if the resource was extremely rare. Mined resources are now considerably cheaper.
@@ -70,6 +72,7 @@ Date:
         - Fix the UI lagging behind the mouse on large pages, such as a Summary page with many pages and goods.
         - Tooltips on a production sheet no longer sometimes show an element one line lower than the one under the mouse. The page header now ends before the scrollbar, like the page.
         - A tooltip no longer appears for an element covered by a dropdown, and disappears when the dropdown with its element closes after a click.
+        - Legacy Summary: clicking the filtered column again shows all rows again, instead of only removing the highlight.
     Internal changes:
         - Enable diagnostic "CA1061 Do not hide base class methods" as error
         - Enable diagnostic "IDE0052 Remove unread private members" as warning
