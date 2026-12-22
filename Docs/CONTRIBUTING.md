@@ -7,7 +7,7 @@ Here are a couple of things to make your experience in the community more enjoya
 The code of Yafc is complicated enough that we want to make it simpler. In other words, if your feature increases the complexity, then please make a Feature Design issue with your proposal before coding, so we can discuss if this feature can be added to Yafc.
 
 ### Setting up environment
-* Please inspect and run [set-up-git-hooks.sh](/set-up-git-hooks.sh) once. It sets up a formatting check to be run before `git push`, to make sure that the basic formatting is fine.
+* Please inspect and run [set-up-git-hooks.sh](/set-up-git-hooks.sh) once. It sets up a check that runs `dotnet format --verify-no-changes --severity info` before every `git push`, and stops the push if the code does not follow the rules in [.editorconfig](/.editorconfig). Fix the reported problems in your IDE, or run the command without `--verify-no-changes` to apply all fixes at once. Check the result before you commit it, because a fix can change how the code behaves. The CI runs the same check for every pull request.
 
 ### Coding
 * For the conventions that we use, please refer to the [Code Style](/Docs/CodeStyle.md).
