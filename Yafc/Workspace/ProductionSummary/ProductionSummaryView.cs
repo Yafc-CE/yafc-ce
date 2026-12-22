@@ -158,18 +158,34 @@ public class ProductionSummaryView : ProjectPageView<ProductionSummary> {
         public override void BuildHeader(ImGui gui) {
             var moveHandle = gui.statePosition;
             moveHandle.Height = 5f;
+            ButtonDisplayStyle displayStyle = ButtonDisplayStyle.ProductionTableScaled(view.filteredGoods == goods ? SchemeColor.Primary : SchemeColor.None);
+            DisplayAmount amount = new(view.model.GetTotalFlow(goods), goods.target.flowUnitOfMeasure);
+            Rect iconRect;
 
-            if (gui.BuildFactorioObjectWithAmount(goods, new(view.model.GetTotalFlow(goods), goods.target.flowUnitOfMeasure),
-                ButtonDisplayStyle.ProductionTableScaled(view.filteredGoods == goods ? SchemeColor.Primary : SchemeColor.None)) == Click.Left) {
+            // Like BuildFactorioObjectWithAmount, but the icon also drags the column, like a tab of the tab bar. The drag must come after
+            // the icon and amount are drawn, because it moves what is drawn into the drag overlay, and before the button, because the button
+            // takes the mouse press and moves.
+            using (gui.EnterFixedPositioning(displayStyle.Size, displayStyle.Size, default)) {
+                gui.allocator = RectAllocator.Stretch;
+                gui.spacing = 0f;
+                gui.BuildFactorioObjectIcon(goods, displayStyle);
+                iconRect = gui.lastRect;
+                gui.BuildText(DataUtils.FormatAmount(amount.Value, amount.Unit), new TextBlockDisplayStyle(Alignment: RectAlignment.Middle));
 
-                view.ApplyFilter(goods);
+                if (InputSystem.Instance.control && gui.BuildButton(gui.lastRect, SchemeColor.None, SchemeColor.Grey) == ButtonEvent.MouseOver) {
+                    ImmediateWidgets.ShowPrecisionValueTooltip(gui, amount, goods);
+                }
             }
 
-            if (!gui.InitiateDrag(moveHandle, moveHandle, column) && gui.ConsumeDrag(moveHandle.Center, column)
+            if (!gui.InitiateDrag(iconRect, moveHandle, column) && gui.ConsumeDrag(moveHandle.Center, column)
                 && gui.GetDraggingObject<ProductionSummaryColumn>() is ProductionSummaryColumn draggingColumn) {
 
                 view.model.RecordUndo(true).columns.MoveListElement(draggingColumn, column);
                 view.RebuildColumns();
+            }
+
+            if (gui.BuildFactorioObjectButtonBackground(iconRect, goods, displayStyle.BackgroundColor, displayStyle.DrawTransparent) == Click.Left) {
+                view.ApplyFilter(goods);
             }
         }
 

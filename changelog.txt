@@ -39,6 +39,7 @@ Date:
         - Update the font selection to now only show .ttf and .otf files.
         - Click the name of a page on the Summary page to open that page.
         - Update the solver to add the cost analysis cost of imported goods to the recipes that use them, so a recipe that uses an imported intermediate product no longer looks cheaper than one that makes it. This can change which of the alternative recipes a page uses.
+        - Update the Legacy Summary so a goods column can also be dragged by its icon, not only by its amount.
     Fixes:
         - Support prototype-stage JSON and string exports in mods. YAFC suppresses script-output file writes while continuing to load the mod.
         - Cost analysis: mining recipes in Factorio 2.0 were always penalized as if the resource was extremely rare. Mined resources are now considerably cheaper.
