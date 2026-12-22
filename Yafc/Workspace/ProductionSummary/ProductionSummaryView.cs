@@ -199,7 +199,7 @@ public class ProductionSummaryView : ProjectPageView<ProductionSummary> {
         }
     }
 
-    private class RestGoodsColumn(ProductionSummaryView view) : TextDataColumn<ProductionSummaryEntry>(LSs.LegacySummaryOtherColumn, 30f, 5f, 40f) {
+    private class RestGoodsColumn(ProductionSummaryView view) : TextDataColumn<ProductionSummaryEntry>(LSs.LegacySummaryOtherColumn, 30f, 5f, 100f) {
         public override void BuildElement(ImGui gui, ProductionSummaryEntry data) {
             using var grid = gui.EnterInlineGrid(2.1f);
             foreach (var (goods, amount) in data.flow) {
