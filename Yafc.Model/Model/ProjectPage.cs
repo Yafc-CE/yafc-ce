@@ -45,9 +45,7 @@ public class ProjectPage : ModelObject<Project> {
         _ = CheckSolve();
     }
 
-    public void SetInactive() {
-        this.active = false;
-    }
+    public void SetInactive() => active = false;
 
     public void SetToRecalculate() {
         lastSolvedVersion = 0;
