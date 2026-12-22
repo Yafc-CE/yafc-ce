@@ -278,6 +278,8 @@ public partial class ImGui {
 
         if (currentDraggingObject != null) {
             _ = DoGui(ImGuiAction.MouseDrag);
+            // The window positions the drag overlay at the mouse when it is built, and the drop targets are checked against that position.
+            Repaint();
             return;
         }
 
