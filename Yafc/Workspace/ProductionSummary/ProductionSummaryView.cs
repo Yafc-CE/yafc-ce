@@ -224,7 +224,7 @@ public class ProductionSummaryView : ProjectPageView<ProductionSummary> {
     private void ApplyFilter(IObjectWithQuality<Goods> goods) {
         var filter = filteredGoods == goods ? null : goods;
         filteredGoods = filter;
-        model.group.UpdateFilter(goods, default);
+        model.group.UpdateFilter(filter, default);
         Rebuild();
     }
 

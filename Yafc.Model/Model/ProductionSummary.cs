@@ -26,7 +26,8 @@ public class ProductionSummaryGroup(ModelObject owner) : ModelObject<ModelObject
         }
     }
 
-    public void UpdateFilter(IObjectWithQuality<Goods> filteredGoods, SearchQuery searchQuery) {
+    /// <param name="filteredGoods">The goods whose rows to show, or <see langword="null"/> to show all rows.</param>
+    public void UpdateFilter(IObjectWithQuality<Goods>? filteredGoods, SearchQuery searchQuery) {
         foreach (var element in elements) {
             element.UpdateFilter(filteredGoods, searchQuery);
         }
@@ -135,8 +136,9 @@ public class ProductionSummaryEntry(ProductionSummaryGroup owner) : ModelObject<
 
     public void SetOwner(ProductionSummaryGroup newOwner) => owner = newOwner;
 
-    public void UpdateFilter(IObjectWithQuality<Goods> goods, SearchQuery query) {
-        visible = flow.ContainsKey(goods);
+    /// <param name="goods">The goods whose rows to show, or <see langword="null"/> to show all rows.</param>
+    public void UpdateFilter(IObjectWithQuality<Goods>? goods, SearchQuery query) {
+        visible = goods == null || flow.ContainsKey(goods);
         subgroup?.UpdateFilter(goods, query);
     }
 
