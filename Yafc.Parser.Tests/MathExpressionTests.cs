@@ -1,13 +1,40 @@
-﻿using static Yafc.Parser.MathExpression;
+﻿using System.Globalization;
+using Xunit.Abstractions;
+using static Yafc.Parser.MathExpression;
 
 namespace Yafc.Parser.Tests;
+
+public struct TokenizationDataUnion(object? value) : IXunitSerializable {
+    public object? Value { get; private set; } = value;
+
+    public static implicit operator TokenizationDataUnion(string? s) => new(s);
+    public static implicit operator TokenizationDataUnion(float f) => new(f);
+    public static implicit operator TokenizationDataUnion(Token t) => new(t);
+
+    public readonly void Serialize(IXunitSerializationInfo info)
+        => info.AddValue("v", Value switch {
+            string s => $"s:{s}",
+            float f => $"f:{f.ToString("R", CultureInfo.InvariantCulture)}",
+            Token t => $"t:{(char)t}",
+            _ => ""
+        });
+
+    public void Deserialize(IXunitSerializationInfo info)
+        => Value = info.GetValue<string>("v") switch {
+            ['s', ':', .. var s] => s,
+            ['f', ':', .. var f] => float.Parse(f, CultureInfo.InvariantCulture),
+            ['t', ':', .. var t] => (Token)char.Parse(t),
+            _ => null
+        };
+}
+
 
 public class MathExpressionTests {
     // Note that these tests are cumulative. If there are test failures, fix tokenization first, transpilation second, and evaluation last.
     [Theory]
     [MemberData(nameof(TokenizationData))]
-    public void TestTokenization(string input, List<object?> output)
-        => Assert.Equivalent(output, Tokenize(input));
+    public void TestTokenization(string input, TokenizationDataUnion[] output)
+        => Assert.Equivalent(output.Select(t => t.Value), Tokenize(input));
 
     [Theory]
     [MemberData(nameof(TranspilationData))]
@@ -19,7 +46,7 @@ public class MathExpressionTests {
     public void TestEvaluation(string input, float output)
         => Assert.Equal(output, Evaluate(input, null));
 
-    public static TheoryData<string, List<object?>> TokenizationData => new() {
+    public static TheoryData<string, TokenizationDataUnion[]> TokenizationData => new() {
         { "a * b", ["a", Token.Asterisk, "b"] },
         { "call(x, y)", ["call", Token.OpenParen, "x", Token.Comma, "y", Token.CloseParen] },
         { "x^y^z", ["x", Token.Caret, "y", Token.Caret, "z"] },

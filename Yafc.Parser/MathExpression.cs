@@ -16,10 +16,10 @@ namespace Yafc.Parser;
 /// <summary>
 /// Class for parsing and evaluating 2.0 expressions.
 /// </summary>
-internal sealed partial class MathExpression {
+public sealed partial class MathExpression {
     private static readonly ILogger logger = Logging.GetLogger<MathExpression>();
 
-    public static float Evaluate(string expression, LuaTable? variables) {
+    internal static float Evaluate(string expression, LuaTable? variables) {
         if (Parse(expression) is not ExpressionSyntax node) {
             return 1;
         }
@@ -134,7 +134,7 @@ internal sealed partial class MathExpression {
         }
     }
 
-    internal enum Token {
+    public enum Token {
         Caret = '^',
         Plus = '+', Minus = '-',
         Asterisk = '*', Slash = '/',
