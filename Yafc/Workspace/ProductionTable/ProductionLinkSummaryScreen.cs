@@ -70,9 +70,7 @@ public class ProductionLinkSummaryScreen : PseudoScreen, INavigationTarget, ICom
                 float localFlow = row.DetermineFlow(link.goods);
 
                 if ((row.FindLink(link.goods, out var otherLink) && otherLink != link)) {
-                    if (!relationLinks.ContainsKey(otherLink)) {
-                        relationLinks.Add(otherLink, []);
-                    }
+                    relationLinks.TryAdd(otherLink, []); // Guarantee that the entry will exist, but don't modify it if it already does.
                     table = relationLinks[otherLink];
                 }
                 else {
@@ -82,27 +80,27 @@ public class ProductionLinkSummaryScreen : PseudoScreen, INavigationTarget, ICom
                 table.Add((row, localFlow));
             }
         }
-        var color = 1;
+        int color = 1;
         gui.spacing = 0.75f;
-        if (childLinks.Values.Any(e => e.Any())) {
+        if (childLinks.Values.Any(e => e.Count != 0)) {
             gui.BuildText(LSs.LinkSummaryChildLinks, Font.productionTableHeader);
             foreach (var relTable in childLinks.Values) {
                 BuildFlow(gui, relTable, relTable.Sum(e => Math.Abs(e.flow)), false, color++);
             }
         }
-        if (parentLinks.Values.Any(e => e.Any())) {
+        if (parentLinks.Values.Any(e => e.Count != 0)) {
             gui.BuildText(LSs.LinkSummaryParentLinks, Font.productionTableHeader);
             foreach (var relTable in parentLinks.Values) {
                 BuildFlow(gui, relTable, relTable.Sum(e => Math.Abs(e.flow)), false, color++);
             }
         }
-        if (otherLinks.Values.Any(e => e.Any())) {
+        if (otherLinks.Values.Any(e => e.Count != 0)) {
             gui.BuildText(LSs.LinkSummaryUnrelatedLinks, Font.productionTableHeader);
             foreach (var relTable in otherLinks.Values) {
                 BuildFlow(gui, relTable, relTable.Sum(e => Math.Abs(e.flow)), false, color++);
             }
         }
-        if (unlinked.Any()) {
+        if (unlinked.Count != 0) {
             gui.BuildText(LSs.LinkSummaryUnlinked, Font.subheader);
             BuildFlow(gui, unlinked, 0, false);
         }

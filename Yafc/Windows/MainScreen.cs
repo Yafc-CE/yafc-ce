@@ -152,16 +152,12 @@ public partial class MainScreen : WindowMain, IKeyboardFocus, IProgress<(string,
         }
     }
 
-    private void ProjectSaveStateChanged(bool unsavedChanges) {
-        UpdateWindowTitle(unsavedChanges);
-    }
+    private void ProjectSaveStateChanged(bool unsavedChanges) => UpdateWindowTitle(unsavedChanges);
 
     private void ChangePage(ref ProjectPage? activePage, ProjectPage? newPage, ref ProjectPageView? activePageView, ProjectPageView? newPageView) {
         activePageView?.SetModel(null);
         activePage?.SetInactive();
-        if (activePage != null) {
-            activePage.scroll = activePageView?.scrollY;
-        }
+        activePage?.scroll = activePageView?.scrollY;
         activePage = newPage;
         float? scroll = null;
         if (newPage != null) {
@@ -495,7 +491,7 @@ public partial class MainScreen : WindowMain, IKeyboardFocus, IProgress<(string,
     }
 
     private void UpdateWindowTitle(bool unsavedChanges) {
-        var projectName = string.IsNullOrEmpty(project.attachedFileName)
+        string projectName = string.IsNullOrEmpty(project.attachedFileName)
             ? LSs.UntitledProject
             : (unsavedChanges ? "*" : string.Empty) + Path.GetFileNameWithoutExtension(project.attachedFileName);
         SetWindowTitle($"{projectName} - {LSs.FullNameWithVersion.L(YafcLib.version.ToString(3))}");

@@ -71,7 +71,7 @@ public static class SelectSingleObjectPanel {
 
     private static void ThrowIfMultiple<T>(ObjectSelectOptions<T> options) where T : FactorioObject {
         if (options.Multiple) {
-            throw new ArgumentException($"Cannot open a {nameof(SelectSingleObjectPanel)} with {nameof(options)}.{nameof(ObjectSelectOptions<T>.Multiple)} set to true.", nameof(options));
+            throw new ArgumentException($"Cannot open a {nameof(SelectSingleObjectPanel)} with {nameof(options)}.{nameof(ObjectSelectOptions<>.Multiple)} set to true.", nameof(options));
         }
     }
 

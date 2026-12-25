@@ -13,7 +13,7 @@ public class BlueprintUtilitiesTests {
     public void ExportConstantCombinators_WithEmptyGoods_ReturnsEmptyBlueprint() {
         string blueprintString = BlueprintUtilities.ExportConstantCombinators(
             "empty",
-            Array.Empty<(IObjectWithQuality<Goods> item, int amount)>());
+            []);
 
         AssertEmptyBlueprint(blueprintString, "empty");
     }
@@ -26,7 +26,7 @@ public class BlueprintUtilitiesTests {
 
         string blueprintString = BlueprintUtilities.ExportRequesterChests(
             "empty",
-            Array.Empty<(IObjectWithQuality<Item> item, int amount)>(),
+            [],
             chest);
 
         AssertEmptyBlueprint(blueprintString, "empty");
@@ -36,7 +36,7 @@ public class BlueprintUtilitiesTests {
     public void ExportConstantCombinators_WithEmptyGoodsAndRawJson_ReturnsEmptyBlueprint() {
         string blueprintString = BlueprintUtilities.ExportConstantCombinators(
             "empty",
-            Array.Empty<(IObjectWithQuality<Goods> item, int amount)>(),
+            [],
             BlueprintFormat.RawJson);
 
         AssertEmptyBlueprintJson(blueprintString, "empty");
@@ -50,7 +50,7 @@ public class BlueprintUtilitiesTests {
 
         string blueprintString = BlueprintUtilities.ExportRequesterChests(
             "empty",
-            Array.Empty<(IObjectWithQuality<Item> item, int amount)>(),
+            [],
             chest,
             BlueprintFormat.RawJson);
 

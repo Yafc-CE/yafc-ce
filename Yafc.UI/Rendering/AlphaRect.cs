@@ -9,8 +9,8 @@ namespace Yafc.UI;
 /// </remarks>
 public class AlphaRect(byte alpha = 255) : IRenderable {
     public void Render(DrawingSurface surface, SDL.SDL_Rect position, SDL.SDL_Color color) {
-        SDL.SDL_SetRenderDrawBlendMode(surface.renderer, SDL.SDL_BlendMode.SDL_BLENDMODE_BLEND);
-        SDL.SDL_SetRenderDrawColor(surface.renderer, color.r, color.g, color.b, (byte)(color.a * alpha / 255));
-        SDL.SDL_RenderFillRect(surface.renderer, ref position);
+        _ = SDL.SDL_SetRenderDrawBlendMode(surface.renderer, SDL.SDL_BlendMode.SDL_BLENDMODE_BLEND);
+        _ = SDL.SDL_SetRenderDrawColor(surface.renderer, color.r, color.g, color.b, (byte)(color.a * alpha / 255));
+        _ = SDL.SDL_RenderFillRect(surface.renderer, ref position);
     }
 }

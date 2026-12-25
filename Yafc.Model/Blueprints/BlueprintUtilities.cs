@@ -61,7 +61,7 @@ public static class BlueprintUtilities {
             BlueprintEntity entity = new BlueprintEntity { index = i + 1, position = { x = (i * chest.size) + offset, y = 0 }, name = chest.name };
             blueprint.blueprint.entities.Add(entity);
 
-            var section = new BlueprintRequestFilterSection {
+            BlueprintRequestFilterSection section = new BlueprintRequestFilterSection {
                 index = 1,
             };
 
@@ -83,22 +83,16 @@ public static class BlueprintUtilities {
         return blueprint.ToBpString(format);
     }
 
-    private class PlacedEntity {
-        public RecipeRow Recipe { get; }
-        public int X { get; } // Top-left X coordinate
-        public int Y { get; } // Top-left Y coordinate
-
-        public PlacedEntity(RecipeRow recipe, int x, int y) {
-            Recipe = recipe;
-            X = x;
-            Y = y;
-        }
+    private class PlacedEntity(RecipeRow recipe, int x, int y) {
+        public RecipeRow Recipe { get; } = recipe;
+        public int X { get; } = x;
+        public int Y { get; } = y;
     }
 
     private class LayoutResult {
         public int TotalWidth { get; set; }
         public int TotalHeight { get; set; }
-        public List<PlacedEntity> Placements { get; set; } = new();
+        public List<PlacedEntity> Placements { get; set; } = [];
     }
 
     public static string ExportRecipiesAsBlueprint(
@@ -107,10 +101,9 @@ public static class BlueprintUtilities {
         bool includeFuel,
         BlueprintFormat format = BlueprintFormat.CompressedBase64) {
         // Sort buildings largest to smallest (by height then width) for better packing
-        var entities = recipies
+        List<RecipeRow> entities = [.. recipies
             .Where(r => r.entity is not null && r.recipe is not null)
-            .OrderByDescending(r => r.entity!.target.size)
-            .ToList();
+            .OrderByDescending(r => r.entity!.target.size)];
 
         // Estimate total area and try square-ish dimensions
         int totalArea = entities.Sum(r => (r.entity!.target.width + 1) * (r.entity!.target.height + 1));
@@ -123,7 +116,7 @@ public static class BlueprintUtilities {
 
         for (int tryWidth = sideLengthEstimate; tryWidth < sideLengthEstimate * 2; tryWidth++) {
             int x = 0, y = 0, rowHeight = 0;
-            List<PlacedEntity> placed = new();
+            List<PlacedEntity> placed = [];
 
             foreach (var b in entities) {
                 if (x + b.entity!.target.width > tryWidth) {

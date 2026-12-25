@@ -12,8 +12,8 @@ public class UndoSystemTests {
         UndoSystem.DefaultScheduler = new ImmediateUndoBatchScheduler();
 
         try {
-            var first = new Project();
-            var second = new Project();
+            Project first = new Project();
+            Project second = new Project();
             int firstChanges = 0;
             int secondChanges = 0;
             first.settings.changed += _ => firstChanges++;
@@ -39,7 +39,7 @@ public class UndoSystemTests {
 
     [Fact]
     public void ImmediateScheduler_FlushCommitsAfterMutation() {
-        var project = new Project(new ImmediateUndoBatchScheduler());
+        Project project = new Project(new ImmediateUndoBatchScheduler());
         float changedValue = -1f;
         project.settings.changed += _ => changedValue = project.settings.miningProductivity;
 
@@ -52,7 +52,7 @@ public class UndoSystemTests {
 
     [Fact]
     public void ImmediateScheduler_CanUndoFlushesAfterMutation() {
-        var project = new Project(new ImmediateUndoBatchScheduler());
+        Project project = new Project(new ImmediateUndoBatchScheduler());
 
         project.RecordUndo().yafcVersion = "immediate";
 
@@ -62,8 +62,8 @@ public class UndoSystemTests {
 
     [Fact]
     public void ScheduledCommit_CompletesPendingBatch() {
-        var scheduler = new DeferredUndoBatchScheduler();
-        var project = new Project(scheduler);
+        DeferredUndoBatchScheduler scheduler = new DeferredUndoBatchScheduler();
+        Project project = new Project(scheduler);
 
         project.RecordUndo().yafcVersion = "scheduled";
 
@@ -81,8 +81,8 @@ public class UndoSystemTests {
 
     [Fact]
     public void FlushPendingChanges_InvalidatesPreviouslyScheduledCommit() {
-        var scheduler = new DeferredUndoBatchScheduler();
-        var project = new Project(scheduler);
+        DeferredUndoBatchScheduler scheduler = new DeferredUndoBatchScheduler();
+        Project project = new Project(scheduler);
 
         project.RecordUndo().yafcVersion = "flushed";
         project.undo.FlushPendingChanges();
@@ -108,7 +108,7 @@ public class UndoSystemTests {
 
     [Fact]
     public void VisualOnlyChange_WithPendingChanges_IsUndoneWithThosePendingChanges() {
-        var project = new Project(new ImmediateUndoBatchScheduler());
+        Project project = new Project(new ImmediateUndoBatchScheduler());
         project.settings.RecordUndo().miningProductivity = 1f;
         project.undo.FlushPendingChanges();
 
@@ -127,7 +127,7 @@ public class UndoSystemTests {
 
     [Fact]
     public void VisualOnlyChange_WithoutPendingChanges_IsMergedIntoPreviousBatch() {
-        var project = new Project(new ImmediateUndoBatchScheduler());
+        Project project = new Project(new ImmediateUndoBatchScheduler());
         project.settings.RecordUndo().miningProductivity = 1f;
         project.undo.FlushPendingChanges();
 

@@ -78,7 +78,7 @@ public sealed partial class ImGui : IDisposable, IPanel {
 
     public readonly GuiBuilder? guiBuilder;
     private DrawingSurface? surface { get; set; }
-    public Window? window { get => surface?.window; }
+    public Window? window => surface?.window;
     public ImGui? parent { get; private set; }
     IPanel? IPanel.Parent => parent;
     private bool rebuildRequested = true;
@@ -96,7 +96,7 @@ public sealed partial class ImGui : IDisposable, IPanel {
     }
     public int actionParameter { get; private set; }
     private long nextRebuildTimer = long.MaxValue;
-    public float pixelsPerUnit { get => surface?.pixelsPerUnit ?? Window.UnitsToDips(1); }
+    public float pixelsPerUnit => surface?.pixelsPerUnit ?? Window.UnitsToDips(1);
 
     private readonly float scale = 1f;
     private readonly bool clip;

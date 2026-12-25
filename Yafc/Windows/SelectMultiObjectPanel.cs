@@ -36,7 +36,7 @@ public static class SelectMultiObjectPanel {
 
     private static void ThrowIfSingle<T>(ObjectSelectOptions<T> options) where T : FactorioObject {
         if (!options.Multiple) {
-            throw new ArgumentException($"Cannot open a {nameof(SelectMultiObjectPanel)} with {nameof(options)}.{nameof(ObjectSelectOptions<T>.Multiple)} set to false.", nameof(options));
+            throw new ArgumentException($"Cannot open a {nameof(SelectMultiObjectPanel)} with {nameof(options)}.{nameof(ObjectSelectOptions<>.Multiple)} set to false.", nameof(options));
         }
     }
 

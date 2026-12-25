@@ -173,7 +173,7 @@ public static partial class FactorioDataSource {
 
         foreach (string fileName in Directory.EnumerateFiles(directory)) {
             if (fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) {
-                IZipArchive zipArchive = new BackslashTolerantZipArchive(new FileStream(fileName, FileMode.Open, FileAccess.Read));
+                BackslashTolerantZipArchive zipArchive = new BackslashTolerantZipArchive(new FileStream(fileName, FileMode.Open, FileAccess.Read));
                 bool ownedByMod = false;
 
                 try {
@@ -658,10 +658,8 @@ public static partial class FactorioDataSource {
         }
 
         public void Dispose() {
-            if (zipArchive != null) {
-                zipArchive.Dispose();
-                zipArchive = null;
-            }
+            zipArchive?.Dispose();
+            zipArchive = null;
         }
 
         [GeneratedRegex("^\\(?([?!~+]?)\\)?\\s*([\\w- ]+?)(?:\\s*[><=]+\\s*[\\d.]*)?\\s*$")]

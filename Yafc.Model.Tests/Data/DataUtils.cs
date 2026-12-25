@@ -107,7 +107,7 @@ public class DataUtilsTests {
         }
     }
 
-    public static object[][] TryParseAmount_TestData => [
+    public static TheoryData<string, UnitOfMeasure, bool, float, int, int, int, int> TryParseAmount_TestData => new() {
         new DataItem("1", UnitOfMeasure.None, true, 1),
         new DataItem("10e-2k", UnitOfMeasure.None, true, 100),
         new DataItem("-10e-2k", UnitOfMeasure.None, true, -100),
@@ -411,7 +411,7 @@ public class DataUtilsTests {
         new DataItem("10 s", UnitOfMeasure.Megajoule, false),
         new DataItem("10 b", UnitOfMeasure.Megajoule, false),
         new DataItem("10 p", UnitOfMeasure.Megajoule, false),
-    ];
+    };
 
     [Theory]
     [InlineData("2", true, null, 2f)]
@@ -453,8 +453,21 @@ public class DataUtilsTests {
         Assert.Equal(max, parsedMax, max * 0.01f);
     }
 
-    private class DataItem(string input, UnitOfMeasure unit, bool expectedReturn, float expectedOutput = 0, int time = 1, int itemUnit = 0, int fluidUnit = 0, int defaultBeltSpeed = 15) {
-        private object[] ToArray() => [input, unit, expectedReturn, expectedOutput, time, itemUnit, fluidUnit, defaultBeltSpeed];
-        public static implicit operator object[](DataItem item) => item.ToArray();
-    }
+    internal record DataItem(string input, UnitOfMeasure unit, bool expectedReturn, float expectedOutput = 0, int time = 1, int itemUnit = 0, int fluidUnit = 0, int defaultBeltSpeed = 15);
+}
+
+
+internal static class TheoryDataExtensions {
+    public static void Add(
+        this TheoryData<string, UnitOfMeasure, bool, float, int, int, int, int> data,
+        DataUtilsTests.DataItem item)
+        => data.Add(
+            item.input,
+            item.unit,
+            item.expectedReturn,
+            item.expectedOutput,
+            item.time,
+            item.itemUnit,
+            item.fluidUnit,
+            item.defaultBeltSpeed);
 }

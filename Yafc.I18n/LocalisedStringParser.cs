@@ -192,9 +192,9 @@ public static class LocalisedStringParser {
             }
 
             string? selectPluralOption(string decider, (Func<string, bool> Pattern, string Result)[] options) {
-                foreach (var option in options) {
-                    if (option.Pattern(decider)) {
-                        return option.Result;
+                foreach (var (pattern, result) in options) {
+                    if (pattern(decider)) {
+                        return result;
                     }
                 }
 
