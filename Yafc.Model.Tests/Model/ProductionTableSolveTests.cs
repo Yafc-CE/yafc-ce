@@ -51,23 +51,79 @@ public class ProductionTableSolveTests {
         Assert.Equal(0f, link.notMatchedFlow);
     }
 
-    [Theory]
-    [InlineData(LinkAlgorithm.Match, 0f, 10f, 1f)] // 3 ash per second is made, and exactly 0 is requested.
-    [InlineData(LinkAlgorithm.AllowOverProduction, 100f, 10f, 1f)] // 3 ash per second is made, and at least 100 is requested.
-    [InlineData(LinkAlgorithm.AllowOverProduction, 0f, 1f, 10f)] // -14.55 ash per second is made: this link does not allow overconsumption.
-    [InlineData(LinkAlgorithm.AllowOverConsumption, -20f, 1f, 10f)] // -14.55 ash per second is made, and at most -20 is requested.
-    [InlineData(LinkAlgorithm.AllowOverConsumption, 0f, 10f, 1f)] // 3 ash per second is made: this link does not allow overproduction.
-    public async Task Solve_LinkThatDoesNotAllowTheImbalance_ReportsNoSolution(LinkAlgorithm algorithm, float amount, float producerBuildings, float consumerBuildings) {
-        (ProductionTable table, ProjectPage page, _, _, _) = CreateAshSheet(algorithm, amount, producerBuildings, consumerBuildings);
+    // A building count this large makes the solver fail numerically, so Solve has no solution to apply.
+    [Fact]
+    public async Task Solve_ModelThatTheSolverCannotSolve_ReportsTheErrorOnTheModelThread() {
+        (ProductionTable table, ProjectPage page, _, _, _) = CreateAshSheet(LinkAlgorithm.Match, 0f, float.MaxValue, 1f);
+        SetCost("ash", 1f);
         CountingModelThreadSwitcher switcher = new();
         page.owner.modelThreadSwitcher = switcher;
 
         string error = await table.Solve(page);
 
-        // The ash link is not part of a loop and "recipe" does not make two linked products, so the diagnostics find nothing to relax.
-        Assert.Equal(LSs.ProductionTableNoSolutionAndNoDeadlocks.L(), error);
+        Assert.Equal(LSs.ProductionTableNumericalErrors.L(), error);
         // Solve returns on the model thread, also when it returns early.
         Assert.Equal([CountingModelThreadSwitcher.SwitchEvent.Background, CountingModelThreadSwitcher.SwitchEvent.Foreground], switcher.events);
+    }
+
+    // The ash link is not part of a loop and "recipe" does not make two linked products, so the likely reasons do not explain the imbalance.
+    // The diagnostics allow the slack on every link, and the ash link shows the imbalance that it cannot avoid: positive for unneeded production,
+    // negative for missing production. An assembling-machine-e1 makes 0.45 ash per second per building of "recipe", and uses 1.5 per building of
+    // "recipe2".
+    [Theory]
+    [InlineData(LinkAlgorithm.Match, 0f, 10f, 1f, 3f)] // 3 ash per second is made, and exactly 0 is requested.
+    [InlineData(LinkAlgorithm.AllowOverProduction, 100f, 10f, 1f, -97f)] // 3 ash per second is made, and at least 100 is requested.
+    [InlineData(LinkAlgorithm.AllowOverProduction, 0f, 1f, 10f, -14.55f)] // -14.55 ash per second is made: this link does not allow overconsumption.
+    [InlineData(LinkAlgorithm.AllowOverConsumption, -20f, 1f, 10f, 5.45f)] // -14.55 ash per second is made, and at most -20 is requested.
+    [InlineData(LinkAlgorithm.AllowOverConsumption, 0f, 10f, 1f, 3f)] // 3 ash per second is made: this link does not allow overproduction.
+    public async Task Solve_LinkThatDoesNotAllowTheImbalance_MarksTheLinkWithTheImbalance(LinkAlgorithm algorithm, float amount, float producerBuildings,
+        float consumerBuildings, float expectedNotMatchedFlow) {
+
+        (ProductionTable table, ProjectPage page, _, _, ProductionLink link) = CreateAshSheet(algorithm, amount, producerBuildings, consumerBuildings);
+        SetCost("ash", 1f);
+
+        string error = await table.Solve(page);
+
+        Assert.Equal(LSs.ProductionTableLeastImbalance.L(), error);
+        Assert.Equal(expectedNotMatchedFlow, link.notMatchedFlow, 3);
+        Assert.True(link.flags.HasFlag(ProductionLink.Flags.LinkNotMatched | ProductionLink.Flags.LinkRecursiveNotMatched));
+    }
+
+    // Goods without a finite cost, like the science of technologies, get the slack of the most expensive goods of the model: with a cost of
+    // 2, the 3 ash per second that is not needed is 1.5 units of slack.
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(float.PositiveInfinity)]
+    public async Task Solve_ImbalanceOfGoodsWithoutCost_WeightsItsSlackByTheMostExpensiveGoods(float ashCost) {
+        (ProductionTable table, ProjectPage page, _, _, ProductionLink link) = CreateAshSheet(LinkAlgorithm.Match, 0f, 10f, 1f);
+        _ = CreateLink(table, "dummy_1", 0f, LinkAlgorithm.Match);
+        SetCost("ash", ashCost);
+        SetCost("dummy_1", 2f);
+
+        string error = await table.Solve(page);
+
+        Assert.Equal(LSs.ProductionTableLeastImbalance.L(), error);
+        Assert.Equal(1.5f, link.notMatchedFlow, 3);
+    }
+
+    // The same for the slack of a likely reason: the loop of "recipe2" cannot supply the 1 dummy_3 per second, which is 0.5 units of slack.
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(float.PositiveInfinity)]
+    public async Task Solve_LoopOfGoodsWithoutCost_WeightsItsSlackByTheMostExpensiveGoods(float dummy3Cost) {
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        SetCost("dummy_3", dummy3Cost);
+        SetCost("dummy_1", 2f);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        RecipeRow consumer = AddRecipe(table, "recipe2");
+        ProductionLink link = CreateLink(table, "dummy_3", 1f, LinkAlgorithm.Match);
+        _ = CreateLink(table, "dummy_1", 0f, LinkAlgorithm.Match);
+
+        string error = await table.Solve(page);
+
+        Assert.Equal(LSs.ProductionTableLeastImbalance.L(), error);
+        Assert.Equal(-0.5f, link.notMatchedFlow, 5);
+        Assert.True(consumer.warningFlags.HasFlag(WarningFlags.DeadlockCandidate));
     }
 
     // "recipe2" makes as much dummy_3 as it uses, so it cannot supply the requested dummy_3. The solver finds that by relaxing the link with
@@ -84,8 +140,8 @@ public class ProductionTableSolveTests {
 
         string error = await table.Solve(page);
 
-        // The slack solve ignored the recipe costs, so Solve reports that before anything else.
-        Assert.Equal(LSs.ProductionTableCostsIgnored.L(), error);
+        // The model has no exact solution, so Solve reports that before anything else.
+        Assert.Equal(LSs.ProductionTableLeastImbalance.L(), error);
         Assert.Equal(expectedNotMatchedFlow, link.notMatchedFlow, 5);
         Assert.Equal(ProductionLink.Flags.HasProductionAndConsumption | ProductionLink.Flags.LinkNotMatched | ProductionLink.Flags.LinkRecursiveNotMatched, link.flags);
         Assert.True(consumer.warningFlags.HasFlag(WarningFlags.DeadlockCandidate));
@@ -105,7 +161,7 @@ public class ProductionTableSolveTests {
 
         string error = await table.Solve(page);
 
-        Assert.Equal(LSs.ProductionTableCostsIgnored.L(), error);
+        Assert.Equal(LSs.ProductionTableLeastImbalance.L(), error);
         Assert.Equal(-1f, link.notMatchedFlow, 5);
         // The warning reaches the recipe, and every row that contains the table with the link.
         Assert.True(consumer.warningFlags.HasFlag(WarningFlags.DeadlockCandidate));
@@ -233,7 +289,7 @@ public class ProductionTableSolveTests {
 
         string error = await table.Solve(page);
 
-        Assert.Equal(LSs.ProductionTableCostsIgnored.L(), error);
+        Assert.Equal(LSs.ProductionTableLeastImbalance.L(), error);
         Assert.Equal(2d, producer.recipesPerSecond, 6);
         Assert.Equal(6f - (10f * (float)consumer.recipesPerSecond), ash.notMatchedFlow, 3);
         Assert.Equal(ProductionLink.Flags.HasProductionAndConsumption | ProductionLink.Flags.LinkNotMatched | ProductionLink.Flags.LinkRecursiveNotMatched, ash.flags);
@@ -243,6 +299,76 @@ public class ProductionTableSolveTests {
         Assert.True(producer.warningFlags.HasFlag(WarningFlags.OverproductionRequired));
         Assert.True(consumer.warningFlags.HasFlag(WarningFlags.OverproductionRequired));
         Assert.False(producer.warningFlags.HasFlag(WarningFlags.DeadlockCandidate));
+    }
+
+    // 10 buildings of "recipe" make 7.5 dummy_3 per second, but exactly 1 is requested, so the solver reports 6.5 that must be overproduced.
+    // "recipe2" does not change that slack, so only the recipe costs decide its rate: its negative cost makes the cheapest solution run it as
+    // fast as the 4.5 ash per second allows.
+    [Fact]
+    public async Task Solve_ModelWithoutExactSolution_FindsTheCheapestSolutionWithTheLeastSlack() {
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        SetCost("dummy_3", 1f);
+        SetCost("ash", 1f);
+        SetRecipeCost("recipe2", -1f);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        _ = AddRecipe(table, "recipe", 10f);
+        RecipeRow consumer = AddRecipe(table, "recipe2");
+        ProductionLink dummy3 = CreateLink(table, "dummy_3", 1f, LinkAlgorithm.Match);
+        _ = CreateLink(table, "ash", 0f, LinkAlgorithm.AllowOverProduction);
+
+        string error = await table.Solve(page);
+
+        Assert.Equal(LSs.ProductionTableLeastImbalance.L(), error);
+        Assert.Equal(6.5f, dummy3.notMatchedFlow, 4);
+        Assert.Equal(0.45, consumer.recipesPerSecond, 6);
+    }
+
+    // The same sheet, but the ash link allows overconsumption, so nothing limits "recipe2", whose cost stays negative with the cost of its
+    // imported ash. The cheapest solution does not exist, so Solve reports the solution that only minimized the slack.
+    [Fact]
+    public async Task Solve_ModelWithoutCheapestSolutionWithTheLeastSlack_ReportsThatTheCostsWereIgnored() {
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        SetCost("dummy_3", 1f);
+        SetCost("ash", 1f);
+        SetRecipeCost("recipe2", -20f);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        _ = AddRecipe(table, "recipe", 10f);
+        _ = AddRecipe(table, "recipe2");
+        ProductionLink dummy3 = CreateLink(table, "dummy_3", 1f, LinkAlgorithm.Match);
+        _ = CreateLink(table, "ash", 0f, LinkAlgorithm.AllowOverConsumption);
+
+        string error = await table.Solve(page);
+
+        Assert.Equal(LSs.ProductionTableCostsIgnored.L(), error);
+        Assert.Equal(6.5f, dummy3.notMatchedFlow, 4);
+    }
+
+    // The nested table makes 3 ash per second that it cannot use, which is a slack of 3e12 with an ash cost of 1e-12. In the main table,
+    // "recipe" may make only as much ash as one building of "recipe2" uses, so it runs 0.5 times per second, and 7.5 of the 10 requested
+    // dummy_3 are missing. Its cost makes running it slower cheaper, but the slack of the dummy_3 link may not grow by the tolerance of the
+    // ash slack.
+    [Fact]
+    public async Task Solve_SlacksOfVeryDifferentSizes_KeepsTheImbalanceOfEachLink() {
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        SetCost("dummy_3", 1f);
+        SetCost("ash", 1e-12f);
+        SetRecipeCost("recipe", 1f);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        RecipeRow producer = AddRecipe(table, "recipe");
+        _ = AddRecipe(table, "recipe2", 1f);
+        ProductionLink dummy3 = CreateLink(table, "dummy_3", 10f, LinkAlgorithm.Match);
+        _ = CreateLink(table, "ash", 0f, LinkAlgorithm.AllowOverConsumption);
+        (_, ProductionTable nested) = AddNestedTable(table);
+        _ = AddRecipe(nested, "recipe", 10f);
+        _ = AddRecipe(nested, "recipe2", 1f);
+        _ = CreateLink(nested, "ash", 0f, LinkAlgorithm.Match);
+        _ = CreateLink(nested, "dummy_3", 0f, LinkAlgorithm.AllowOverProduction);
+
+        string error = await table.Solve(page);
+
+        Assert.Equal(LSs.ProductionTableLeastImbalance.L(), error);
+        Assert.Equal(0.5, producer.recipesPerSecond, 5);
+        Assert.Equal(-7.5f, dummy3.notMatchedFlow, 4);
     }
 
     [Fact]
