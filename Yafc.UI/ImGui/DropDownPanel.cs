@@ -47,7 +47,7 @@ public abstract class AttachedPanel {
             var rect = source.TranslateRect(sourceRect, gui);
 
             if (ShouldBuild(source, sourceRect, gui, rect)) {
-                var contentSize = contents.CalculateState(width);
+                Vector2 contentSize = CalculateContentSize(gui);
                 var position = CalculatePosition(gui, rect, contentSize);
                 Rect parentRect = new Rect(position, contentSize);
                 gui.DrawPanel(parentRect, contents);
@@ -58,6 +58,8 @@ public abstract class AttachedPanel {
         }
     }
 
+    /// <summary>Builds the contents, if needed, and returns their size in the <paramref name="gui"/> that shows the panel.</summary>
+    protected virtual Vector2 CalculateContentSize(ImGui gui) => contents.CalculateState(width);
     protected abstract Vector2 CalculatePosition(ImGui gui, Rect targetRect, Vector2 contentSize);
     protected abstract bool ShouldBuild(ImGui source, Rect sourceRect, ImGui parent, Rect parentRect);
     protected abstract void BuildContents(ImGui gui);
@@ -84,6 +86,8 @@ public abstract class DropDownPanel(Padding padding, float width) : AttachedPane
                 InputSystem.Instance.SetKeyboardFocus(null);
             }
 
+            // Including the panels inside the contents, because the text box can be in a scroll area.
+            contents.RebuildRecursively();
             _ = contents.CalculateState(width);
         }
 
@@ -94,6 +98,10 @@ public abstract class DropDownPanel(Padding padding, float width) : AttachedPane
 
 public class SimpleDropDown : DropDownPanel {
     private GuiBuilder? builder;
+    /// <summary>Not <see langword="null"/> while the contents are taller than the window; they are then built in this area.</summary>
+    private ScrollArea? scrollArea;
+    private float scrollHeight;
+    private Padding padding = new(1f);
 
     public SimpleDropDown() : base(new Padding(1f), 20f) => contents.AddMessageHandler<ImGuiUtils.CloseDropdownEvent>(HandleDropdownClosed);
 
@@ -104,12 +112,50 @@ public class SimpleDropDown : DropDownPanel {
 
     public delegate void Builder(ImGui gui, ref bool closed);
 
-    public void SetPadding(Padding padding) => contents.initialPadding = padding;
+    public void SetPadding(Padding padding) => this.padding = padding;
 
     public void SetFocus(ImGui source, Rect rect, GuiBuilder builder, float width = 20f) {
         this.width = width;
         this.builder = builder;
+        SetScrollArea(null);
         base.SetFocus(source, rect);
+    }
+
+    private void SetScrollArea(ScrollArea? area) {
+        scrollArea = area;
+        // The scroll area has the padding inside, so that its scrollbar is at the edge of the dropdown.
+        contents.initialPadding = area is null ? padding : default;
+    }
+
+    /// <summary>
+    /// Builds the contents in a scroll area as high as the <paramref name="gui"/> if they are higher, and otherwise without the scroll area, so
+    /// that it does not take the width of its scrollbar.
+    /// </summary>
+    protected override Vector2 CalculateContentSize(ImGui gui) {
+        Vector2 size = contents.CalculateState(width);
+        float maxHeight = gui.contentSize.Y;
+        // With the scroll area, a smaller size means that the contents fit.
+        bool scroll = scrollArea is null ? size.Y > maxHeight : size.Y >= maxHeight;
+
+        if (scroll != (scrollArea is not null) || (scroll && maxHeight != scrollHeight)) {
+            if (scrollArea is null) {
+                SetScrollArea(new ScrollArea(0f, BuildScrolledContents, padding, collapsible: true));
+            }
+            else if (!scroll) {
+                SetScrollArea(null);
+            }
+
+            scrollHeight = maxHeight;
+            contents.RebuildRecursively();
+            size = contents.CalculateState(width);
+        }
+
+        return size;
+    }
+
+    private void BuildScrolledContents(ImGui gui) {
+        gui.textColor = SchemeColor.BackgroundText;
+        builder?.Invoke(gui);
     }
 
     protected override Vector2 CalculatePosition(ImGui gui, Rect targetRect, Vector2 contentSize) {
@@ -125,7 +171,10 @@ public class SimpleDropDown : DropDownPanel {
         gui.boxColor = SchemeColor.PureBackground;
         gui.textColor = SchemeColor.BackgroundText;
 
-        if (builder != null) {
+        if (scrollArea != null) {
+            scrollArea.Build(gui, scrollHeight);
+        }
+        else if (builder != null) {
             builder.Invoke(gui);
         }
         else {
