@@ -132,6 +132,8 @@ public sealed class InputSystem {
         Vector2 newMousePos = new Vector2(Window.DipsToUnits(rawX), Window.DipsToUnits(rawY));
         mouseDelta = newMousePos - mousePosition;
         mousePosition = newMousePos;
+        // The panel under the mouse may have changed since the end of the last batch of events.
+        Update();
 
         if (mouseDownButton != -1 && mouseDownPanel != null) {
             mouseDownPanel.MouseMove(mouseDownButton);

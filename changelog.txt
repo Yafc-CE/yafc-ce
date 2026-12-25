@@ -40,6 +40,8 @@ Date:
         - Update the font selection to now only show .ttf and .otf files.
         - Click the name of a page on the Summary page to open that page.
         - Update the solver to add the cost analysis cost of imported goods to the recipes that use them, so a recipe that uses an imported intermediate product no longer looks cheaper than one that makes it. This can change which of the alternative recipes a page uses.
+        - Update the Legacy Summary so a goods column can also be dragged by its icon, not only by its amount.
+        - Update the Legacy Summary so the Other column can be made much wider, like the Ingredients column of a production sheet.
     Fixes:
         - Support prototype-stage JSON and string exports in mods. YAFC suppresses script-output file writes while continuing to load the mod.
         - Cost analysis: mining recipes in Factorio 2.0 were always penalized as if the resource was extremely rare. Mined resources are now considerably cheaper.
@@ -71,12 +73,14 @@ Date:
         - Fix the UI lagging behind the mouse on large pages, such as a Summary page with many pages and goods.
         - Tooltips on a production sheet no longer sometimes show an element one line lower than the one under the mouse. The page header now ends before the scrollbar, like the page.
         - Fix the error "YAFC failed to solve the model and to find deadlock loops", or "This model has numerical errors", when a loop or split of goods that cannot be balanced contains goods with a cost of 0, such as 100° neutrons in Py, or without a cost. Yafc now marks the links of that loop or split.
+        - A tooltip no longer appears for an element covered by a dropdown, and disappears when the dropdown with its element closes after a click.
+        - Legacy Summary: clicking the filtered column again shows all rows again, instead of only removing the highlight.
     Internal changes:
         - Enable diagnostic "CA1061 Do not hide base class methods" as error
         - Enable diagnostic "IDE0052 Remove unread private members" as warning
         - Check IDE0052 in the CI format step, so unread private members fail the build check.
         - Enable diagnostic "IDE0005 Remove unnecessary using directives" as warning, check it in the CI format step and remove the unused usings.
-        - Ignore .vscode/launch.json, as launch configurations contain personal paths and settings.
+        - Ignore the whole .vscode folder, so everyone can keep their own VS Code settings.
         - Document the distinction between project settings and preferences.
         - Detect deserialization for every loaded object, so loading a recipe row on its own no longer changes its fixed building count.
         - Look up the root table of nested production tables instead of storing it, so it cannot become outdated.
