@@ -117,7 +117,7 @@ public partial class MainScreen : WindowMain, IKeyboardFocus, IProgress<(string,
         using (RenderingUtils.ShowWaitCursor()) {
             Analysis.ProcessAnalyses(this, project, collector);
         }
-        rootGui.MarkEverythingForRebuild();
+        rootGui.RebuildRecursively();
         if (collector.severity > ErrorSeverity.None) {
             ErrorListPanel.Show(collector);
         }
@@ -217,11 +217,11 @@ public partial class MainScreen : WindowMain, IKeyboardFocus, IProgress<(string,
     public void RegisterPageView<T>(ProjectPageView pageView) where T : ProjectPageContents => registeredPageViews[typeof(T)] = pageView;
 
     public void RebuildProjectView() {
-        rootGui.MarkEverythingForRebuild();
-        _activePageView?.headerContent.MarkEverythingForRebuild();
-        _activePageView?.bodyContent.MarkEverythingForRebuild();
-        secondaryPageView?.headerContent.MarkEverythingForRebuild();
-        secondaryPageView?.bodyContent.MarkEverythingForRebuild();
+        rootGui.RebuildRecursively();
+        _activePageView?.headerContent.RebuildRecursively();
+        _activePageView?.bodyContent.RebuildRecursively();
+        secondaryPageView?.headerContent.RebuildRecursively();
+        secondaryPageView?.bodyContent.RebuildRecursively();
     }
 
     protected override void BuildContent(ImGui gui) {

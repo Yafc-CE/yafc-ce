@@ -22,7 +22,7 @@ public interface IPanel {
     void MouseUp(int button);
     void MouseMove(int mouseDownButton);
     void MouseScroll(int delta);
-    void MarkEverythingForRebuild();
+    void RebuildRecursively();
     Vector2 CalculateState(float width);
     void Present(DrawingSurface surface, Rect position, Rect screenClip, ImGui parent);
     IPanel HitTest(Vector2 position);
@@ -120,12 +120,12 @@ public sealed partial class ImGui : IDisposable, IPanel {
     /// <summary>
     /// Calls <see cref="Rebuild"/> for this panel and for the panels drawn inside it.
     /// </summary>
-    public void MarkEverythingForRebuild() {
+    public void RebuildRecursively() {
         CheckMainThread();
         Rebuild();
 
         foreach (var sub in panels) {
-            sub.data.MarkEverythingForRebuild();
+            sub.data.RebuildRecursively();
         }
     }
 
