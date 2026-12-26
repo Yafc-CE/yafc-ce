@@ -20,6 +20,12 @@ public class ProductionTableView : ProjectPageView<ProductionTable> {
     private const float ElementWidth = 3f;
     private const float ElementSpacing = 1f;
 
+    /// <summary>
+    /// Setting a building or fuel for all recipes counts as this many more uses of it in the order of the selection lists, no
+    /// matter how many recipes it changes.
+    /// </summary>
+    private const int MassSetUseWeight = 10;
+
     public override void SetModel(ProjectPage? page) {
         _focusManager.Clear();
         base.SetModel(page);
@@ -685,7 +691,7 @@ goodsHaveNoProduction:;
         public override void BuildMenu(ImGui gui) {
             if (gui.BuildButton(LSs.ProductionTableMassSetAssembler) && gui.CloseDropdown()) {
                 SelectSingleObjectPanel.Select(Database.allCrafters, new(LSs.ProductionTableMassSetAssembler, DataUtils.FavoriteCrafter), set => {
-                    DataUtils.FavoriteCrafter.AddToFavorite(set, 10);
+                    DataUtils.FavoriteCrafter.RecordUse(set, MassSetUseWeight);
 
                     foreach (var recipe in view.GetRecipesRecursive()) {
                         if (recipe.recipe?.target.crafters.Contains(set) ?? false) {
@@ -710,7 +716,7 @@ goodsHaveNoProduction:;
 
             if (gui.BuildButton(LSs.ProductionTableMassSetFuel) && gui.CloseDropdown()) {
                 SelectSingleObjectPanel.SelectWithQuality(Database.goods.all.Where(x => x.fuelValue > 0), new(LSs.ProductionTableMassSetFuel, DataUtils.FavoriteFuel), set => {
-                    DataUtils.FavoriteFuel.AddToFavorite(set.target, 10);
+                    DataUtils.FavoriteFuel.RecordUse(set.target, MassSetUseWeight);
 
                     foreach (var recipe in view.GetRecipesRecursive()) {
                         if (recipe.entity != null && recipe.entity.target.energy.fuels.Contains(set.target)) {

@@ -75,7 +75,7 @@ public abstract class SelectObjectPanel<TResult, TDisplay> : PseudoScreenWithRes
         completionCallback = result => mapResult(result, obj => {
             if (obj is TDisplay u) {
                 if (options.Ordering is DataUtils.FavoritesComparer<TDisplay> favoritesComparer) {
-                    favoritesComparer.AddToFavorite(u);
+                    favoritesComparer.RecordUse(u);
                 }
 
                 selectItem(u);
