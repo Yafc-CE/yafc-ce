@@ -16,6 +16,10 @@ public class ProductionTableView : ProjectPageView<ProductionTable> {
     private readonly FlatHierarchy<RecipeRow, ProductionTable> flatHierarchyBuilder;
     private readonly RecipeRowFocusManager _focusManager = new();
 
+    // The size of the elements in the grids of goods.
+    private const float ElementWidth = 3f;
+    private const float ElementSpacing = 1f;
+
     public override void SetModel(ProjectPage? page) {
         _focusManager.Clear();
         base.SetModel(page);
@@ -737,7 +741,7 @@ goodsHaveNoProduction:;
 
     private class IngredientsColumn(ProductionTableView view) : ProductionTableDataColumn(view, LSs.ProductionTableHeaderIngredients, 32f, 16f, 100f, hasMenu: false, nameof(Preferences.ingredientsColumWidth)) {
         public override void BuildElement(ImGui gui, RecipeRow recipe) {
-            var grid = gui.EnterInlineGrid(3f, 1f);
+            ImGuiUtils.InlineGridBuilder grid = gui.EnterInlineGrid(ElementWidth, ElementSpacing);
 
             if (recipe.isOverviewMode) {
                 view.BuildTableIngredients(gui, recipe.subgroup, recipe.owner, ref grid);
@@ -754,7 +758,7 @@ goodsHaveNoProduction:;
 
     private class ProductsColumn(ProductionTableView view) : ProductionTableDataColumn(view, LSs.ProductionTableHeaderProducts, 12f, 10f, 70f, hasMenu: false, nameof(Preferences.productsColumWidth)) {
         public override void BuildElement(ImGui gui, RecipeRow recipe) {
-            var grid = gui.EnterInlineGrid(3f, 1f);
+            ImGuiUtils.InlineGridBuilder grid = gui.EnterInlineGrid(ElementWidth, ElementSpacing);
             if (recipe.isOverviewMode) {
                 view.BuildTableProducts(gui, recipe.subgroup, recipe.owner, ref grid, false);
             }
@@ -2222,12 +2226,12 @@ goodsHaveNoProduction:;
             return;
         }
 
-        int elementsPerRow = MathUtils.Floor((flatHierarchyBuilder.width - 2f) / 4f);
-        gui.spacing = 1f;
         Padding pad = new Padding(1f, 0.2f);
+        int elementsPerRow = MathUtils.Floor((flatHierarchyBuilder.width - pad.left - pad.right) / (ElementWidth + ElementSpacing));
+        gui.spacing = 1f;
         using (gui.EnterGroup(pad)) {
             gui.BuildText(LSs.ProductionTableDesiredProducts);
-            using var grid = gui.EnterInlineGrid(3f, 1f, elementsPerRow);
+            using ImGuiUtils.InlineGridBuilder grid = gui.EnterInlineGrid(ElementWidth, ElementSpacing, elementsPerRow);
             foreach (var link in table.links.ToList()) {
                 if (link.amount != 0f) {
                     grid.Next();
@@ -2248,7 +2252,7 @@ goodsHaveNoProduction:;
         if (table.flow.Length > 0 && table.flow[0].amount < 0) {
             using (gui.EnterGroup(pad)) {
                 gui.BuildText(isRoot ? LSs.ProductionTableSummaryIngredients : LSs.ProductionTableImportIngredients);
-                var grid = gui.EnterInlineGrid(3f, 1f, elementsPerRow);
+                ImGuiUtils.InlineGridBuilder grid = gui.EnterInlineGrid(ElementWidth, ElementSpacing, elementsPerRow);
                 BuildTableIngredients(gui, table, table, ref grid);
                 grid.Dispose();
             }
@@ -2264,7 +2268,7 @@ goodsHaveNoProduction:;
             void initializeGrid(ImGui gui) {
                 context = gui.EnterGroup(pad);
                 gui.BuildText(isRoot ? LSs.ProductionTableExtraProducts : LSs.ProductionTableExportProducts);
-                grid = gui.EnterInlineGrid(3f, 1f, elementsPerRow);
+                grid = gui.EnterInlineGrid(ElementWidth, ElementSpacing, elementsPerRow);
             }
 
             BuildTableProducts(gui, table, table, ref grid, true, initializeGrid);
