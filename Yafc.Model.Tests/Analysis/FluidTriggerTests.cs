@@ -31,4 +31,11 @@ public class FluidTriggerTests {
 
         Assert.Equal(500, GetTechnology().ingredients.Single().amount);
     }
+
+    [Fact]
+    public void ResearchTrigger_IsCompletedOnce() {
+        _ = LuaDependentTestHelper.GetProjectForLua(LuaFile);
+
+        Assert.Equal(1, GetTechnology().count);
+    }
 }

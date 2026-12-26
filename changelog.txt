@@ -74,6 +74,7 @@ Date:
         - A tooltip no longer appears for an element covered by a dropdown, and disappears when the dropdown with its element closes after a click.
         - Legacy Summary: clicking the filtered column again shows all rows again, instead of only removing the highlight.
         - Technologies that are triggered by crafting a fluid accept every temperature of that fluid, instead of only one of them. This made technologies inaccessible when that one temperature could not be produced. Their tooltip now also shows the correct amount of fluid.
+        - Cost analysis: the items and fluids that trigger a technology are no longer counted 1000 times in the estimated amounts.
     Internal changes:
         - Enable diagnostic "CA1061 Do not hide base class methods" as error
         - Enable diagnostic "IDE0052 Remove unread private members" as warning

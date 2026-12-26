@@ -194,7 +194,7 @@ internal partial class FactorioDataDeserializer {
 
         technology.enabled = !forceDisable && table.Get("enabled", true);
         technology.time = unit.Get("time", 1f);
-        technology.count = unit.Get("count", 1000f);
+        technology.count = unit is null ? 1 : unit.Get("count", 1000f); // A research trigger has to be completed only once.
 
         if (table.Get("prerequisites", out LuaTable? prerequisitesList)) {
             technology.prerequisites = [.. prerequisitesList.ArrayElements<string>().Select(GetObject<Technology>)];
