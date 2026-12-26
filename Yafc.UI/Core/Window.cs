@@ -107,7 +107,7 @@ public abstract class Window : IDisposable {
 
         if (value != DisplayScale) {
             DisplayScale = value;
-            rootGui.MarkEverythingForRebuild();
+            rootGui.RebuildRecursively();
             Repaint();
         }
     }
