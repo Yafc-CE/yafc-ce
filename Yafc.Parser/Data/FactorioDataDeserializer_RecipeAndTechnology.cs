@@ -131,35 +131,47 @@ internal partial class FactorioDataDeserializer {
                 recipe.products = [];
                 continue;
             }
-            foreach (var ingredient in recipe.ingredients) {
-                if (ingredient.goods is Fluid fluid && fluid.variants != null) {
-                    int min = -1, max = fluid.variants.Count - 1;
+            UpdateIngredientFluids(recipe);
+        }
 
-                    for (int i = 0; i < fluid.variants.Count; i++) {
-                        var variant = fluid.variants[i];
+        // Technologies without a unit or research_trigger have no ingredients. They were already reported by LoadTechnologyData.
+        foreach (var technology in allObjects.OfType<Technology>().Where(t => t.ingredients != null)) {
+            UpdateIngredientFluids(technology);
+        }
+    }
 
-                        if (variant.temperature < ingredient.temperature.min) {
-                            continue;
-                        }
+    /// <summary>
+    /// Sets the fluid ingredients of <paramref name="recipe"/> to the temperature variants that they accept.
+    /// </summary>
+    private static void UpdateIngredientFluids(RecipeOrTechnology recipe) {
+        foreach (var ingredient in recipe.ingredients) {
+            if (ingredient.goods is Fluid fluid && fluid.variants != null) {
+                int min = -1, max = fluid.variants.Count - 1;
 
-                        if (min == -1) {
-                            min = i;
-                        }
+                for (int i = 0; i < fluid.variants.Count; i++) {
+                    var variant = fluid.variants[i];
 
-                        if (variant.temperature > ingredient.temperature.max) {
-                            max = i - 1;
-                            break;
-                        }
+                    if (variant.temperature < ingredient.temperature.min) {
+                        continue;
                     }
 
-                    if (min >= 0 && max >= 0) {
-                        ingredient.goods = fluid.variants[min];
+                    if (min == -1) {
+                        min = i;
+                    }
 
-                        if (max > min) {
-                            Fluid[] fluidVariants = new Fluid[max - min + 1];
-                            ingredient.variants = fluidVariants;
-                            fluid.variants.CopyTo(min, fluidVariants, 0, max - min + 1);
-                        }
+                    if (variant.temperature > ingredient.temperature.max) {
+                        max = i - 1;
+                        break;
+                    }
+                }
+
+                if (min >= 0 && max >= 0) {
+                    ingredient.goods = fluid.variants[min];
+
+                    if (max > min) {
+                        Fluid[] fluidVariants = new Fluid[max - min + 1];
+                        ingredient.variants = fluidVariants;
+                        fluid.variants.CopyTo(min, fluidVariants, 0, max - min + 1);
                     }
                 }
             }
@@ -375,8 +387,8 @@ internal partial class FactorioDataDeserializer {
                     errorCollector.Error($"Research trigger {type} of {technology.typeDotName} does not have a fluid field", ErrorSeverity.MinorDataLoss);
                     break;
                 }
-                float craftCount = researchTriggerTable.Get("count", 1);
-                technology.ingredients = [new Ingredient(GetObject<Fluid>(craftFluidName), craftCount)];
+                float craftAmount = researchTriggerTable.Get("amount", 0f);
+                technology.ingredients = [new Ingredient(GetObject<Fluid>(craftFluidName), craftAmount)];
                 technology.flags = RecipeFlags.HasResearchTriggerCraft;
 
                 break;
@@ -385,7 +397,7 @@ internal partial class FactorioDataDeserializer {
                     errorCollector.Error($"Research trigger {type} of {technology.typeDotName} does not have a recognized item field", ErrorSeverity.MinorDataLoss);
                     break;
                 }
-                craftCount = researchTriggerTable.Get("count", 1);
+                float craftCount = researchTriggerTable.Get("count", 1);
                 technology.ingredients = [new Ingredient(GetObject<Item>(craftItemName), craftCount)];
                 technology.flags = RecipeFlags.HasResearchTriggerCraft;
 
