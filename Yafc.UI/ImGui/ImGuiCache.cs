@@ -102,6 +102,7 @@ public sealed class TextCache : ImGuiCache<TextCache, (FontFile.FontSize size, s
     private IntPtr surface;
     internal SDL.SDL_Rect texRect;
     private SDL.SDL_Color curColor = RenderingUtils.White;
+    // Used only by StaleFrameCheck, for debugging.
     internal readonly string text;
 
     private TextCache((FontFile.FontSize size, string text, uint wrapWidth) key) {
