@@ -86,6 +86,7 @@ Date:
         - Update the production table solver to apply its solution to the model on the foreground thread in every case, not only when it looked for the reason that a sheet has no solution.
         - LoadYafcLocale no longer uses exceptions to check if the locale exists, simplifying debugging.
         - Language Selection code is now refactored into a separate class.
+        - Add a stale frame check to Debug builds, which logs frames that are out of date. See Docs/StaleFrameCheck.md.
 ----------------------------------------------------------------------------------------------------------------------
 Version: 2.21.0
 Date: 25 October 2026
