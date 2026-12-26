@@ -41,6 +41,8 @@ Date:
         - Update the solver to add the cost analysis cost of imported goods to the recipes that use them, so a recipe that uses an imported intermediate product no longer looks cheaper than one that makes it. This can change which of the alternative recipes a page uses.
         - Update the Legacy Summary so a goods column can also be dragged by its icon, not only by its amount.
         - Update the Legacy Summary so the Other column can be made much wider, like the Ingredients column of a production sheet.
+        - Add several fuels to one recipe with Ctrl+click in the fuel menu, or to all recipes of a sheet with "Set fuel for all recipes". The solver chooses how much of each to burn; at equal cost, it prefers the fuels supplied in the sheet, then the earlier ones.
+        - Add fuel sets, which work as fuel buses. Save the fuels of a recipe as a set with the star in the fuel menu, or create, edit and delete sets in the Fuel sets window. Editing a set changes the fuels of all recipes that burn it. New recipes burn the newest set that their building accepts, and "Set fuel for all recipes" can give a set to all recipes of the sheet.
     Fixes:
         - Support prototype-stage JSON and string exports in mods. YAFC suppresses script-output file writes while continuing to load the mod.
         - Cost analysis: mining recipes in Factorio 2.0 were always penalized as if the resource was extremely rare. Mined resources are now considerably cheaper.
@@ -50,6 +52,7 @@ Date:
         - Load zipped mods that use backslashes in their paths when the zip was made on Linux or macOS. Yafc reported these mods as not found.
         - Never fill buildings with Pyanodon TURD modules as default modules. They would fill every farm once pypostprocessing makes them craftable for Yafc.
         - Cost analysis: recipes are no longer capped at 1000 MJ of energy per craft or a crafter size of 15, and recipes without polluting crafters no longer get a pollution cost.
+        - Scroll a dropdown menu that is taller than the window, such as a long fuel menu. Its top was cut off.
         - Resources added to data.script_enabled can be mined again when Yafc does not know where they spawn, such as the Space Exploration resources.
         - Cost analysis: a recipe's size, energy and pollution no longer depend on the order of its buildings' names. They now come from the buildings unlocked at the current milestones, without the character or Pyanodon TURD variant buildings.
         - Cost analysis: recipes whose buildings burn a single fuel no longer pay for their energy twice, once through the fuel and once as a flat energy cost.

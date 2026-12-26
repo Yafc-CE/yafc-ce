@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Yafc.I18n;
 using Yafc.Model;
@@ -14,10 +15,15 @@ public static class SelectMultiObjectPanel {
     /// <param name="list">The items to be displayed in this panel.</param>
     /// <param name="options">The <see cref="ObjectSelectOptions{T}"/> controlling the appearance and function of this panel.</param>
     /// <param name="selectItem">An action to be called for each selected item when the panel is closed.</param>
-    public static void Select<T>(IEnumerable<T> list, ObjectSelectOptions<T> options, Action<T> selectItem) where T : FactorioObject {
+    /// <param name="selectionDone">An action to be called after <paramref name="selectItem"/> was called for all selected items.</param>
+    /// <param name="selection">If not <see langword="null"/>, the selected items, which the panel starts with and changes; see
+    /// <see cref="SelectWithQuality"/>.</param>
+    public static void Select<T>(IEnumerable<T> list, ObjectSelectOptions<T> options, Action<T> selectItem, Action? selectionDone = null,
+        IList<T>? selection = null) where T : FactorioObject {
+
         ThrowIfSingle(options);
 
-        Panel<T>.Select(list, options, selectItem);
+        Panel<T>.Select(list, options, selectItem, selectionDone, selection);
     }
 
     /// <summary>
@@ -27,11 +33,17 @@ public static class SelectMultiObjectPanel {
     /// <param name="list">The items to be displayed in this panel.</param>
     /// <param name="options">The <see cref="ObjectSelectOptions{T}"/> controlling the appearance and function of this panel.</param>
     /// <param name="selectItem">An action to be called for each selected item when the panel is closed.</param>
-    public static void SelectWithQuality<T>(IEnumerable<T> list, QualitySelectOptions<T> options, Action<IObjectWithQuality<T>> selectItem)
-        where T : FactorioObject {
+    /// <param name="selectionDone">An action to be called after <paramref name="selectItem"/> was called for all selected items.</param>
+    /// <param name="buildAboveList">If not <see langword="null"/>, draws extra controls between the header and the search box.</param>
+    /// <param name="selection">If not <see langword="null"/>, the selected items, which the panel starts with and changes, and which
+    /// <paramref name="buildAboveList"/> can read and change. The items keep the order of their selection. The first click does not close the
+    /// panel.</param>
+    public static void SelectWithQuality<T>(IEnumerable<T> list, QualitySelectOptions<T> options, Action<IObjectWithQuality<T>> selectItem,
+        Action? selectionDone = null, Action<ImGui>? buildAboveList = null, IList<T>? selection = null) where T : FactorioObject {
+
         ThrowIfSingle(options);
 
-        Panel<T>.SelectWithQuality(list, options, selectItem);
+        Panel<T>.SelectWithQuality(list, options, selectItem, selectionDone, buildAboveList, selection);
     }
 
     private static void ThrowIfSingle<T>(ObjectSelectOptions<T> options) where T : FactorioObject {
@@ -45,31 +57,45 @@ public static class SelectMultiObjectPanel {
     /// <summary>
     /// The actual panel that is displayed by <see cref="SelectMultiObjectPanel"/>'s static methods
     /// </summary>
-    private class Panel<T>(Predicate<T>? checkMark, Predicate<T>? yellowMark) : SelectObjectPanel<IEnumerable<T>, T> where T : FactorioObject {
-        private readonly HashSet<T> results = [];
+    private class Panel<T>(Predicate<T>? checkMark, Predicate<T>? yellowMark, Action<ImGui>? buildAboveList, IList<T>? selection)
+        : SelectObjectPanel<IEnumerable<T>, T> where T : FactorioObject {
+
+        private readonly ICollection<T> results = selection is not null ? selection : new HashSet<T>();
         private readonly Predicate<T> checkMark = checkMark ?? defaultCheckmark;
         private readonly Predicate<T> yellowMark = yellowMark ?? defaultCheckmark;
-        private bool allowAutoClose = true;
+        private bool allowAutoClose = selection is null;
 
-        public static void Select(IEnumerable<T> list, ObjectSelectOptions<T> options, Action<T> selectItem) {
-            // null-forgiving: selectItem and mapResult will not be called with null(s), because allowNone is false.
-            new Panel<T>(options.Checkmark, options.YellowMark).Select(list, false, options, selectItem!, mapResult!);
+        // null-forgiving: selectItem will not be called with null, because allowNone is false.
+        public static void Select(IEnumerable<T> list, ObjectSelectOptions<T> options, Action<T> selectItem, Action? selectionDone, IList<T>? selection)
+            => new Panel<T>(options.Checkmark, options.YellowMark, null, selection).Select(list, false, options, selectItem!, MapResult(selectionDone));
 
-            static void mapResult(IEnumerable<T> objs, Action<T?> mappedAction) {
-                foreach (var obj in objs) { // null-forgiving: mapResult will not be called with null, because allowNone is false.
-                    mappedAction(obj);
-                }
+        // null-forgiving: selectItem will not be called with null, because allowNone is false.
+        public static void SelectWithQuality(IEnumerable<T> list, QualitySelectOptions<T> options, Action<IObjectWithQuality<T>> selectItem,
+            Action? selectionDone, Action<ImGui>? buildAboveList, IList<T>? selection)
+            => new Panel<T>(options.Checkmark, options.YellowMark, buildAboveList, selection)
+                .SelectWithQuality(list, false, options, selectItem!, MapResult(selectionDone), null);
+
+        /// <summary>
+        /// Returns the action that calls its second parameter for each selected item, and then <paramref name="selectionDone"/>.
+        /// </summary>
+        private static Action<IEnumerable<T>?, Action<T?>> MapResult(Action? selectionDone) => (objs, mappedAction) => {
+            foreach (T obj in objs!) { // null-forgiving: objs is not null, because allowNone is false.
+                mappedAction(obj);
             }
-        }
 
-        public static void SelectWithQuality(IEnumerable<T> list, QualitySelectOptions<T> options, Action<IObjectWithQuality<T>> selectItem) {
-            // null-forgiving: selectItem and mapResult will not be called with null(s), because allowNone is false.
-            new Panel<T>(options.Checkmark, options.YellowMark).SelectWithQuality(list, false, options, selectItem!, mapResult!, null);
+            selectionDone?.Invoke();
+        };
 
-            static void mapResult(IEnumerable<T> objs, Action<T?> mappedAction) {
-                foreach (var obj in objs) {
-                    mappedAction(obj);
-                }
+        protected override void BuildAboveList(ImGui gui) {
+            if (buildAboveList is null) {
+                return;
+            }
+
+            T[] shown = [.. results];
+            buildAboveList(gui);
+
+            if (!shown.SequenceEqual(results)) {
+                RebuildList();
             }
         }
 
@@ -85,13 +111,18 @@ public static class SelectMultiObjectPanel {
             }
 
             if (click == Click.Left) {
-                if (!results.Add(element)) {
-                    _ = results.Remove(element);
+                if (!results.Remove(element)) {
+                    results.Add(element);
                 }
                 if (!InputSystem.Instance.control && allowAutoClose) {
                     CloseWithResult(results);
                 }
                 allowAutoClose = false;
+
+                if (buildAboveList is not null) {
+                    // The controls above the list can show the selection.
+                    Rebuild();
+                }
             }
         }
 
