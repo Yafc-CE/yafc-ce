@@ -107,7 +107,7 @@ public abstract class Window : IDisposable {
 
         if (value != DisplayScale) {
             DisplayScale = value;
-            rootGui.MarkEverythingForRebuild();
+            rootGui.RebuildRecursively();
             Repaint();
         }
     }
@@ -243,6 +243,15 @@ public abstract class Window : IDisposable {
     public void HideTooltip() {
         tooltip = null;
         Rebuild();
+    }
+
+    /// <summary>
+    /// Rebuilds the window if that would hide its tooltip. A mouse move rebuilds only the panel under the mouse, and the window builds the tooltip.
+    /// </summary>
+    internal void HideTooltipIfMouseLeft() {
+        if (tooltip != null && !tooltip.WouldBuild(rootGui)) {
+            Rebuild();
+        }
     }
 
     /// <summary>

@@ -18,6 +18,11 @@ public abstract class AttachedPanel {
 
     public bool active => source != null;
 
+    /// <summary>
+    /// Whether a build of <paramref name="gui"/>, which shows this panel, would still show it.
+    /// </summary>
+    internal bool WouldBuild(ImGui gui) => source != null && ShouldBuild(source, sourceRect, gui, source.TranslateRect(sourceRect, gui));
+
     public virtual void SetFocus(ImGui source, Rect rect) {
         this.source = source;
         sourceRect = rect;
