@@ -22,6 +22,12 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
     private static readonly ILogger logger = Logging.GetLogger<SolverModel>();
 
     /// <summary>
+    /// A slack that is not larger than this share of the production and consumption of its link is a rounding error, not an imbalance. The
+    /// amounts and the fixed building counts are floats, which have a precision of about 1e-7.
+    /// </summary>
+    private const double SlackNoiseShare = 1e-6;
+
+    /// <summary>
     /// One entry of the constraint matrix: one run of the recipe in <see cref="column"/> produces <paramref name="amount"/> (consumes,
     /// if negative) of the goods of the link in <see cref="row"/>, in total.
     /// </summary>
@@ -42,6 +48,7 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
         public Solver.ResultStatus status { get; } = status;
         /// <summary>
         /// <see langword="true"/> if the model without slack variables had no solution, and the model was solved again with the slack variables.
+        /// <see langword="false"/> if that solve showed that the model has no imbalance, except for rounding errors.
         /// </summary>
         public bool diagnosticsRan { get; } = diagnosticsRan;
         /// <summary>
@@ -63,12 +70,12 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
         public Solver.BasisStatus[] rowBasisStatus { get; init; } = [];
         /// <summary>
         /// For each row, the value of the slack variable that lets the row have unneeded production, or <see langword="null"/> if the row has no
-        /// such slack variable or the variable is at its lower bound. Only valid if <see cref="diagnosticsRan"/> and <see cref="hasSolution"/>.
+        /// such slack variable or does not use it. Only valid if <see cref="diagnosticsRan"/> and <see cref="hasSolution"/>.
         /// </summary>
         public double?[] positiveSlack { get; init; } = [];
         /// <summary>
         /// For each row, the value of the slack variable that lets the row have unmet consumption, or <see langword="null"/> if the row has no
-        /// such slack variable or the variable is at its lower bound. Only valid if <see cref="diagnosticsRan"/> and <see cref="hasSolution"/>.
+        /// such slack variable or does not use it. Only valid if <see cref="diagnosticsRan"/> and <see cref="hasSolution"/>.
         /// </summary>
         public double?[] negativeSlack { get; init; } = [];
     }
@@ -253,7 +260,12 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
             return leastSlack;
         }
 
-        return ReadSolution(result, vars, constraints, slackVars, diagnosticsRan: true);
+        Solution cheapest = ReadSolution(result, vars, constraints, slackVars, diagnosticsRan: true);
+
+        // If no link has an imbalance, only rounding errors made the model look infeasible, so this is its normal solution.
+        bool isBalanced = cheapest.positiveSlack.Concat(cheapest.negativeSlack).All(slack => slack is null);
+
+        return isBalanced ? ReadSolution(result, vars, constraints, [], diagnosticsRan: false) : cheapest;
 
         static float goodsCost(IProductionLink link) => MathF.Abs(link.goods.target.Cost());
 
@@ -289,22 +301,22 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
         }
     }
 
-    private static Solution ReadSolution(Solver.ResultStatus result, Variable[] vars, Constraint[] constraints,
+    private Solution ReadSolution(Solver.ResultStatus result, Variable[] vars, Constraint[] constraints,
         (Variable? positive, Variable? negative)[] slackVars, bool diagnosticsRan, bool costsIgnored = false) {
 
         double?[] positiveSlackValues = new double?[constraints.Length];
         double?[] negativeSlackValues = new double?[constraints.Length];
 
+        // The production plus the consumption of each link.
+        double[] linkFlows = new double[constraints.Length];
+
+        foreach ((int row, int column, float amount) in coefficients) {
+            linkFlows[row] += Math.Abs(amount * vars[column].SolutionValue());
+        }
+
         for (int i = 0; i < slackVars.Length; i++) {
-            (Variable? posSlack, Variable? negSlack) = slackVars[i];
-
-            if (posSlack is not null && posSlack.BasisStatus() != Solver.BasisStatus.AT_LOWER_BOUND) {
-                positiveSlackValues[i] = posSlack.SolutionValue();
-            }
-
-            if (negSlack is not null && negSlack.BasisStatus() != Solver.BasisStatus.AT_LOWER_BOUND) {
-                negativeSlackValues[i] = negSlack.SolutionValue();
-            }
+            positiveSlackValues[i] = readSlack(slackVars[i].positive, i);
+            negativeSlackValues[i] = readSlack(slackVars[i].negative, i);
         }
 
         double[] recipesPerSecond = new double[vars.Length];
@@ -326,5 +338,18 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
             positiveSlack = positiveSlackValues,
             negativeSlack = negativeSlackValues,
         };
+
+        // Returns null if the link does not use the slack.
+        double? readSlack(Variable? slack, int row) {
+            if (slack is null) {
+                return null;
+            }
+
+            double value = slack.SolutionValue();
+            // The value is divided by the cost of the goods, so it must be converted to compare it with the flow.
+            double amount = Math.Abs(value * constraints[row].GetCoefficient(slack));
+
+            return amount > linkFlows[row] * SlackNoiseShare ? value : null;
+        }
     }
 }

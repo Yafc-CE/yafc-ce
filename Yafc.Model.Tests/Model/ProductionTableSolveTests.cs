@@ -355,6 +355,52 @@ public class ProductionTableSolveTests {
         Assert.True(ash.flags.HasFlag(ProductionLink.Flags.LinkRecursiveNotMatched));
     }
 
+    // The fixed building counts balance the ash, except for the rounding of floats: 1 building of "recipe" makes 0.45 ash per second, and 0.3
+    // buildings of "recipe2" use as much. Only the dummy_3 has an imbalance: 0.75 per second is made, but 0.1 is requested.
+    [Fact]
+    public async Task Solve_LinkThatIsBalancedExceptForRounding_IsNotMarked() {
+        (ProductionTable table, ProjectPage page, _, _, ProductionLink ash) = CreateAshSheet(LinkAlgorithm.Match, 0f, 1f, 0.3f);
+        SetCost("ash", 1f);
+        SetCost("dummy_3", 1f);
+        ProductionLink dummy3 = CreateLink(table, "dummy_3", 0.1f, LinkAlgorithm.Match);
+
+        string error = await table.Solve(page);
+
+        Assert.Equal(LSs.ProductionTableLeastImbalance.L(), error);
+        Assert.Equal(0.65f, dummy3.notMatchedFlow, 5);
+        Assert.Equal(0f, ash.notMatchedFlow);
+        Assert.Equal(ProductionLink.Flags.HasProductionAndConsumption, ash.flags);
+    }
+
+    // With such large building counts, the rounding of floats is larger than the tolerance of the solver, so it finds no solution without slack.
+    // The slack that it needs is only this rounding, so the sheet has no imbalance to report.
+    [Fact]
+    public async Task Solve_ModelThatIsBalancedExceptForRounding_ReportsNoError() {
+        (ProductionTable table, ProjectPage page, RecipeRow producer, _, ProductionLink ash) =
+            CreateAshSheet(LinkAlgorithm.Match, 0f, 12345678f, 3703703.4f);
+        SetCost("ash", 1f);
+
+        string error = await table.Solve(page);
+
+        Assert.Null(error);
+        Assert.Equal(12345678f, producer.buildingCount);
+        Assert.Equal(ProductionLink.Flags.HasProductionAndConsumption, ash.flags);
+    }
+
+    // The slack is the amount divided by the cost of the goods, so an imbalance of expensive goods is a tiny slack. 3 of the 4.5 ash per second
+    // is not used, which must be marked, no matter how small the slack is.
+    [Fact]
+    public async Task Solve_ImbalanceOfVeryExpensiveGoods_IsMarked() {
+        (ProductionTable table, ProjectPage page, _, _, ProductionLink ash) = CreateAshSheet(LinkAlgorithm.Match, 0f, 10f, 1f);
+        SetCost("ash", 1e10f);
+
+        string error = await table.Solve(page);
+
+        Assert.Equal(LSs.ProductionTableLeastImbalance.L(), error);
+        Assert.Equal(3e-10f, ash.notMatchedFlow, 1e-14f);
+        Assert.True(ash.flags.HasFlag(ProductionLink.Flags.LinkRecursiveNotMatched));
+    }
+
     // 10 buildings of "recipe" make 7.5 dummy_3 per second, but exactly 1 is requested, so the solver reports 6.5 that must be overproduced.
     // "recipe2" does not change that slack, so only the recipe costs decide its rate: its negative cost makes the cheapest solution run it as
     // fast as the 4.5 ash per second allows.
