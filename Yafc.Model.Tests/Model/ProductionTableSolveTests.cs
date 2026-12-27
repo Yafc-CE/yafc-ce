@@ -331,6 +331,30 @@ public class ProductionTableSolveTests {
         Assert.False(producer.warningFlags.HasFlag(WarningFlags.DeadlockCandidate));
     }
 
+    // Three rows of "recipe" make 22.5 dummy_3 and 13.5 ash per second, but only 1 dummy_3 and 1.5 ash are used. Each row makes both linked
+    // products, and the diagnostics must still find the whole overproduction of each link.
+    [Fact]
+    public async Task Solve_SeveralRecipesWithTheSameLinkedProducts_ReportsTheOverproductionOfEachLink() {
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        SetCost("dummy_3", 1f);
+        SetCost("ash", 1f);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        _ = AddRecipe(table, "recipe", 10f);
+        _ = AddRecipe(table, "recipe", 10f);
+        _ = AddRecipe(table, "recipe", 10f);
+        _ = AddRecipe(table, "recipe2", 1f);
+        ProductionLink dummy3 = CreateLink(table, "dummy_3", 1f, LinkAlgorithm.Match);
+        ProductionLink ash = CreateLink(table, "ash", 0f, LinkAlgorithm.Match);
+
+        string error = await table.Solve(page);
+
+        Assert.Equal(LSs.ProductionTableLeastImbalance.L(), error);
+        Assert.Equal(21.5f, dummy3.notMatchedFlow, 4);
+        Assert.Equal(12f, ash.notMatchedFlow, 4);
+        Assert.True(dummy3.flags.HasFlag(ProductionLink.Flags.LinkRecursiveNotMatched));
+        Assert.True(ash.flags.HasFlag(ProductionLink.Flags.LinkRecursiveNotMatched));
+    }
+
     // 10 buildings of "recipe" make 7.5 dummy_3 per second, but exactly 1 is requested, so the solver reports 6.5 that must be overproduced.
     // "recipe2" does not change that slack, so only the recipe costs decide its rate: its negative cost makes the cheapest solution run it as
     // fast as the 4.5 ash per second allows.

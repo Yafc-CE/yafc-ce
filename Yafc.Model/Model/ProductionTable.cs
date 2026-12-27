@@ -1102,7 +1102,8 @@ match:
             }
         }
 
-        return (sources, splits);
+        // Several recipes can make the same linked products.
+        return (sources, [.. splits.Distinct()]);
     }
 
     public bool FindLink(IObjectWithQuality<Goods> goods, [MaybeNullWhen(false)] out IProductionLink link) {
