@@ -65,6 +65,7 @@ public static class YafcLib {
         }
     }
 
+    // The order matters: each analysis can use the results of the ones before it.
     public static void RegisterDefaultAnalysis() {
         Analysis.RegisterAnalysis(Milestones.Instance);
         Analysis.RegisterAnalysis(AutomationAnalysis.Instance);
