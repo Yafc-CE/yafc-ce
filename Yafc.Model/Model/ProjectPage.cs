@@ -41,13 +41,11 @@ public class ProjectPage : ModelObject<Project> {
     public void GenerateNewGuid() => guid = Guid.NewGuid();
 
     public void SetActive() {
-        this.active = true;
+        active = true;
         _ = CheckSolve();
     }
 
-    public void SetInactive() {
-        this.active = false;
-    }
+    public void SetInactive() => active = false;
 
     public void SetToRecalculate() {
         lastSolvedVersion = 0;

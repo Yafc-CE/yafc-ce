@@ -115,9 +115,7 @@ public abstract class ProjectPageView<T> : ProjectPageView where T : ProjectPage
     }
 
     public override void SetModel(ProjectPage? page) {
-        if (projectPage != null) {
-            projectPage.contentChanged -= ModelContentsChanged;
-        }
+        projectPage?.contentChanged -= ModelContentsChanged;
 
         InputSystem.Instance.SetKeyboardFocus(this);
         projectPage = page;

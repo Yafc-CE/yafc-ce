@@ -82,7 +82,7 @@ public class ProductionLinkSummaryScreen : PseudoScreen, INavigationTarget, ICom
                 table.Add((row, localFlow));
             }
         }
-        var color = 1;
+        int color = 1;
         gui.spacing = 0.75f;
         if (childLinks.Values.Any(e => e.Any())) {
             gui.BuildText(LSs.LinkSummaryChildLinks, Font.productionTableHeader);

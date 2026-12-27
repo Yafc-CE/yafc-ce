@@ -45,9 +45,7 @@ public abstract class ModelObject {
 
             _hierarchyVersion = value;
             var owner = ownerObject;
-            if (owner != null) {
-                owner.hierarchyVersion = value;
-            }
+            owner?.hierarchyVersion = value;
         }
     }
 

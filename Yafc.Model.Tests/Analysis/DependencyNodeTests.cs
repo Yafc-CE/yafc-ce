@@ -1,4 +1,6 @@
-﻿using System.Linq;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using Xunit;
 
 namespace Yafc.Model.Tests;
@@ -25,7 +27,7 @@ public class DependencyNodeTests {
         // can satisfy this test by bumping the expected count without touching Draw, which would
         // compile successfully but throw UnreachableException at runtime on the first render.
         // The UnreachableException default branch in Draw() is the runtime safety net.
-        var concreteSubtypes = typeof(DependencyNode).Assembly
+        List<Type> concreteSubtypes = typeof(DependencyNode).Assembly
             .GetTypes()
             .Where(t => t.IsSealed && t.IsSubclassOf(typeof(DependencyNode)))
             .ToList();
