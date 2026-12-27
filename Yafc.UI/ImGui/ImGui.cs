@@ -110,10 +110,7 @@ public sealed partial class ImGui : IDisposable, IPanel {
             if (_offset != value) {
                 screenRect -= (_offset - value);
                 _offset = value;
-
-                if (!mousePresent) {
-                    Repaint();
-                }
+                Repaint();
             }
 
             // Also without a change, because the contents may have changed under the mouse.
