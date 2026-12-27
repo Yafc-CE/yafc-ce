@@ -287,6 +287,13 @@ public static partial class DataUtils {
         // Setting the parameters replaces all earlier ones, so the relaxed parameters must be set again.
         => _ = solver.SetSolverSpecificParametersAsString(SolverParameters + " use_preprocessing:false");
 
+    /// <summary>
+    /// Makes a solver from <see cref="CreateSolver"/> solve without the presolve, like <see cref="DisablePresolve"/>, and stop only at the exact
+    /// optimum. By default, GLOP stops when the remaining improvements of the objective are small.
+    /// </summary>
+    public static void RequireExactOptimum(this Solver solver)
+        => _ = solver.SetSolverSpecificParametersAsString(SolverParameters + " use_preprocessing:false dual_feasibility_tolerance:1e-12");
+
     public static Solver.ResultStatus TrySolveWithDifferentSeeds(this Solver solver) {
         for (int i = 0; i < 3; i++) {
             Stopwatch time = Stopwatch.StartNew();

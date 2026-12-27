@@ -471,6 +471,31 @@ public class ProductionTableSolveTests {
         Assert.Equal(-7.5f, dummy3.notMatchedFlow, 4);
     }
 
+    // The main table makes dummy_3 that it cannot use, so the solver looks for the least slack. The nested table can make the requested 10 dummy_3
+    // per second. They are so expensive that missing all of them is only a slack of 1e-11, but they must still be made.
+    [Fact]
+    public async Task Solve_ImbalanceInAnotherTable_StillMakesVeryExpensiveGoods() {
+        Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
+        SetCost("dummy_3", 1e12f);
+        SetCost("ash", 1f);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        _ = AddRecipe(table, "recipe", 10f);
+        _ = AddRecipe(table, "recipe2");
+        ProductionLink surplus = CreateLink(table, "dummy_3", 0f, LinkAlgorithm.Match);
+        (_, ProductionTable nested) = AddNestedTable(table);
+        RecipeRow producer = AddRecipe(nested, "recipe");
+        _ = AddRecipe(nested, "recipe2", 0.01f);
+        ProductionLink requested = CreateLink(nested, "dummy_3", 10f, LinkAlgorithm.AllowOverProduction);
+        _ = CreateLink(nested, "ash", 0f, LinkAlgorithm.AllowOverProduction);
+
+        string error = await table.Solve(page);
+
+        Assert.Equal(LSs.ProductionTableLeastImbalance.L(), error);
+        Assert.Equal(2d, producer.recipesPerSecond, 6);
+        Assert.Equal(0f, requested.notMatchedFlow);
+        Assert.True(surplus.notMatchedFlow > 0f);
+    }
+
     [Fact]
     public async Task Solve_RowThatNeedsMoreThanTheBuiltBuildings_ReportsRequiresMoreBuildings() {
         (ProductionTable table, ProjectPage page, RecipeRow producer, RecipeRow consumer, _) = CreateAshSheet(LinkAlgorithm.Match, 0f, 10f, 3f);

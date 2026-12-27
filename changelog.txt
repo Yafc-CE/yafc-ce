@@ -77,7 +77,7 @@ Date:
         - Fix the UI lagging behind the mouse on large pages, such as a Summary page with many pages and goods.
         - Tooltips on a production sheet no longer sometimes show an element one line lower than the one under the mouse. The page header now ends before the scrollbar, like the page.
         - Fix the error "YAFC failed to solve the model and to find deadlock loops", or "This model has numerical errors", when a loop or split of goods that cannot be balanced contains goods with a cost of 0, such as 100° neutrons in Py, or without a cost. Yafc now marks the links of that loop or split.
-        - When a page cannot be solved exactly, links whose goods are overproduced by several recipes are no longer sometimes left unmarked, and balanced links are no longer marked because of rounding errors.
+        - When a page cannot be solved exactly, links whose goods are overproduced by several recipes are no longer sometimes left unmarked, balanced links are no longer marked because of rounding errors, and very expensive goods that can be made are no longer missing.
         - A tooltip no longer appears for an element covered by a dropdown, and disappears when the dropdown with its element closes after a click.
         - Legacy Summary: clicking the filtered column again shows all rows again, instead of only removing the highlight.
         - Technologies that are triggered by crafting a fluid accept every temperature of that fluid, instead of only one of them. This made technologies inaccessible when that one temperature could not be produced. Their tooltip now also shows the correct amount of fluid.

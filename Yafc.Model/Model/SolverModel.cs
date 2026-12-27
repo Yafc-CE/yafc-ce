@@ -195,6 +195,8 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
             return ReadSolution(result, vars, constraints, [], diagnosticsRan: false);
         }
 
+        // The slack of expensive goods is small, so by default the solver can stop with an imbalance of them that is not needed.
+        solver.RequireExactOptimum();
         objective.Clear();
         (List<IProductionLink> deadlocks, List<IProductionLink> splits) = ProductionTable.GetInfeasibilityCandidates(recipes);
         (Variable? positive, Variable? negative)[] slackVars = new (Variable? positive, Variable? negative)[links.Count];
