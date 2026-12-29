@@ -19,7 +19,7 @@ namespace Yafc.Parser;
 internal sealed partial class MathExpression {
     private static readonly ILogger logger = Logging.GetLogger<MathExpression>();
 
-    public static float Evaluate(string expression, LuaTable? variables) {
+    internal static float Evaluate(string expression, LuaTable? variables) {
         if (Parse(expression) is not ExpressionSyntax node) {
             return 1;
         }

@@ -21,8 +21,8 @@ internal sealed class BackslashTolerantZipEntry : IZipEntry {
 }
 
 internal sealed class BackslashTolerantZipArchive : IZipArchive {
-    readonly ZipArchive _archive;
-    readonly Dictionary<string, BackslashTolerantZipEntry> _entries;
+    private readonly ZipArchive _archive;
+    private readonly Dictionary<string, BackslashTolerantZipEntry> _entries;
 
     public BackslashTolerantZipArchive(Stream stream, bool leaveOpen = false) {
         // Nobody can dispose an archive whose constructor threw, so release the stream here when we own it.
@@ -31,7 +31,7 @@ internal sealed class BackslashTolerantZipArchive : IZipArchive {
 
             // Some archives list the same path more than once, either literally or after normalizing the slashes.
             // Keep the first entry, like ZipArchive.GetEntry does.
-            var entries = _archive.Entries.Select(e => new BackslashTolerantZipEntry(e)).DistinctBy(e => e.FullName, StringComparer.Ordinal).ToList();
+            List<BackslashTolerantZipEntry> entries = [.. _archive.Entries.Select(e => new BackslashTolerantZipEntry(e)).DistinctBy(e => e.FullName, StringComparer.Ordinal)];
             _entries = entries.ToDictionary(e => e.FullName, StringComparer.Ordinal);
             Entries = entries.AsReadOnly();
         }

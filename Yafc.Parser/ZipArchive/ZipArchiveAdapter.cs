@@ -5,7 +5,7 @@ using System.IO.Compression;
 using System.Linq;
 
 internal sealed class ZipArchiveAdapter : IZipArchive {
-    readonly ZipArchive _archive;
+    private readonly ZipArchive _archive;
 
     public ZipArchiveAdapter(Stream stream, bool leaveOpen = false) {
         _archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen);

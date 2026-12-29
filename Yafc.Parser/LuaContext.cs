@@ -767,7 +767,7 @@ internal partial class LuaContext : IDisposable {
         string header = LSs.ProgressExecutingModAtDataStage.L(fileName);
 
         foreach (string mod in modorder) {
-            if (this.gameVersion < FactorioDataDeserializer.v2_1) {
+            if (gameVersion < FactorioDataDeserializer.v2_1) {
                 ClearRequireCache();
             }
 

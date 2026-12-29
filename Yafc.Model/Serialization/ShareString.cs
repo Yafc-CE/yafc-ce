@@ -66,9 +66,7 @@ public static class ShareString {
             byte[] bytes = ms.ToArray();
             int index = 0;
 
-#pragma warning disable IDE0078 // Use pattern matching: False positive detection that changes code behavior
             if (DataUtils.ReadLine(bytes, ref index) != "YAFC" || DataUtils.ReadLine(bytes, ref index) != typeof(T).Name) {
-#pragma warning restore IDE0078
                 throw new InvalidDataException();
             }
 

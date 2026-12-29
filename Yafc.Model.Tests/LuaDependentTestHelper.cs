@@ -14,6 +14,7 @@ internal static class LuaDependentTestHelper {
         public int Compare(FactorioObject x, FactorioObject y) => x.GetHashCode().CompareTo(y.GetHashCode());
     }
 
+    // The order matters: each analysis can use the results of the ones before it.
     static LuaDependentTestHelper() {
         Analysis.RegisterAnalysis(Milestones.Instance);
         Analysis.RegisterAnalysis(AutomationAnalysis.Instance);

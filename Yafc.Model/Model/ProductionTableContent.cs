@@ -181,16 +181,11 @@ public class ModuleTemplate : ModelObject<ModelObject> {
     };
 
     internal static ModuleTemplate Build(ModelObject owner, ModuleTemplateBuilder builder) {
-#pragma warning disable IDE0017 // False positive: convertList cannot be called before the assignment completes
         ModuleTemplate modules = new(owner, builder.beacon);
-#pragma warning restore IDE0017
-        modules.list = convertList(builder.list);
-        modules.beaconList = convertList(builder.beaconList);
+        modules.list = builder.list.Select(m => new RecipeRowCustomModule(modules, m.module, m.fixedCount)).ToList().AsReadOnly();
+        modules.beaconList = builder.beaconList.Select(m => new RecipeRowCustomModule(modules, m.module, m.fixedCount)).ToList().AsReadOnly();
 
         return modules;
-
-        ReadOnlyCollection<RecipeRowCustomModule> convertList(List<(IObjectWithQuality<Module> module, int fixedCount)> list)
-            => list.Select(m => new RecipeRowCustomModule(modules, m.module, m.fixedCount)).ToList().AsReadOnly();
     }
 }
 

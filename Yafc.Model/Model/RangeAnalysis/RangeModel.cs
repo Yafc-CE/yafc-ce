@@ -245,9 +245,7 @@ internal sealed class RangeModel {
             foreach ((int row, double amount) in columnEntries[column]) {
                 rowSums[row] += amount * value;
 
-                if (throughputs != null) {
-                    throughputs[row] += Math.Abs(amount * value);
-                }
+                throughputs?[row] += Math.Abs(amount * value);
             }
         }
 

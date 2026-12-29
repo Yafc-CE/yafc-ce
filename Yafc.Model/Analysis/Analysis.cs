@@ -12,8 +12,10 @@ public abstract class Analysis {
 
     public abstract void Compute(Project project, ErrorCollector warnings);
 
-    // TODO don't ignore dependencies
-    public static void RegisterAnalysis(Analysis analysis, params Analysis[] dependencies) => analyses.Add(analysis);
+    /// <summary>
+    /// Calling order matters, as each Analysis can use the results of the ones registered before it.
+    /// </summary>
+    public static void RegisterAnalysis(Analysis analysis) => analyses.Add(analysis);
 
     public static void ProcessAnalyses(IProgress<(string, string)> progress, Project project, ErrorCollector errors) {
         foreach (var analysis in analyses) {

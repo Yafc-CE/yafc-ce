@@ -245,11 +245,11 @@ public static partial class DataUtils {
     // Relax solver parameters as returning imprecise solution is better than no solution at all
     // It is not like we need 8 digits of precision after all, most computations in YAFC are done in singles
     // see all properties here: https://github.com/google/or-tools/blob/stable/ortools/glop/parameters.proto
-    private const string solverParameters = "solution_feasibility_tolerance:1e-1";
+    private const string SolverParameters = "solution_feasibility_tolerance:1e-1";
 
     public static Solver CreateSolver() {
         Solver solver = Solver.CreateSolver("GLOP_LINEAR_PROGRAMMING");
-        _ = solver.SetSolverSpecificParametersAsString(solverParameters);
+        _ = solver.SetSolverSpecificParametersAsString(SolverParameters);
         return solver;
     }
 
@@ -259,7 +259,7 @@ public static partial class DataUtils {
     /// </summary>
     public static void DisablePresolve(this Solver solver)
         // Setting the parameters replaces all earlier ones, so the relaxed parameters must be set again.
-        => _ = solver.SetSolverSpecificParametersAsString(solverParameters + " use_preprocessing:false");
+        => _ = solver.SetSolverSpecificParametersAsString(SolverParameters + " use_preprocessing:false");
 
     public static Solver.ResultStatus TrySolveWithDifferentSeeds(this Solver solver) {
         for (int i = 0; i < 3; i++) {
@@ -269,7 +269,7 @@ public static partial class DataUtils {
 
             if (result == Solver.ResultStatus.ABNORMAL) {
                 // Setting the parameters replaces all earlier ones, so the relaxed parameters must be set again with the seed.
-                _ = solver.SetSolverSpecificParametersAsString(solverParameters + " random_seed:" + random.Next());
+                _ = solver.SetSolverSpecificParametersAsString(SolverParameters + " random_seed:" + random.Next());
                 continue;
             } /*else
                 VerySlowTryFindBadObjective(solver);*/
@@ -576,11 +576,11 @@ public static partial class DataUtils {
 
         amount *= unitMultiplier;
         int idx = MathUtils.Clamp(MathUtils.Floor(MathF.Log10(amount)) + 8, 0, formatSpec.Length - 1);
-        var val = formatSpec[idx];
-        _ = amountBuilder.Append((amount * val.multiplier).ToString(val.format));
+        (char suffix, float multiplier, string format) = formatSpec[idx];
+        _ = amountBuilder.Append((amount * multiplier).ToString(format));
 
-        if (val.suffix != NO) {
-            _ = amountBuilder.Append(val.suffix);
+        if (suffix != NO) {
+            _ = amountBuilder.Append(suffix);
         }
 
         _ = amountBuilder.Append(unitSuffix);
