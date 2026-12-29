@@ -11,13 +11,11 @@ public class IZipArchiveTests {
         ArchiveType.ZipArchiveAdapter
     ];
 
-    private static IZipArchive CreateArchive(ArchiveType type, Stream stream, bool leaveOpen = false) => type switch {
-        ArchiveType.BackslashTolerant => new BackslashTolerantZipArchive(stream, leaveOpen),
-        ArchiveType.ZipArchiveAdapter => new ZipArchiveAdapter(stream, leaveOpen),
+    private static IZipArchive CreateArchive(ArchiveType type, Stream stream) => type switch {
+        ArchiveType.BackslashTolerant => new BackslashTolerantZipArchive(stream),
+        ArchiveType.ZipArchiveAdapter => new ZipArchiveAdapter(stream),
         _ => throw new ArgumentOutOfRangeException(nameof(type))
     };
-
-    private static MemoryStream TestZip => BackslashTolerantZipArchiveTests.TestZip;
 
     [Theory]
     [MemberData(nameof(Archives))]
@@ -31,14 +29,14 @@ public class IZipArchiveTests {
     [Theory]
     [MemberData(nameof(Archives))]
     internal void GetEntry_FindsExistingEntry(ArchiveType type) {
-        using IZipArchive archive = CreateArchive(type, TestZip, leaveOpen: true);
+        using IZipArchive archive = CreateArchive(type, BackslashTolerantZipArchiveTests.CreateTestZip());
         Assert.NotNull(archive.GetEntry("mod/info.json"));
     }
 
     [Theory]
     [MemberData(nameof(Archives))]
     internal void FullName_IsAccessible(ArchiveType type) {
-        using IZipArchive archive = CreateArchive(type, TestZip, leaveOpen: true);
+        using IZipArchive archive = CreateArchive(type, BackslashTolerantZipArchiveTests.CreateTestZip());
         IZipEntry entry = archive.GetEntry("mod/info.json")!;
         Assert.Contains("info.json", entry.FullName);
     }

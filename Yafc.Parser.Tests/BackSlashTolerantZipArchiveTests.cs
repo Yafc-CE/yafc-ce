@@ -3,7 +3,9 @@ using System.Text;
 
 namespace Yafc.Parser.Tests;
 
-public class BackslashTolerantZipArchiveTests : IDisposable {
+public class BackslashTolerantZipArchiveTests {
+    private static readonly byte[] testZip;
+
     static BackslashTolerantZipArchiveTests() {
         MemoryStream ms = new MemoryStream();
         using (ZipArchive archive = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true)) {
@@ -20,14 +22,11 @@ public class BackslashTolerantZipArchiveTests : IDisposable {
 
             RenameEntry(dirty, "asecretfolder\\info.json");
         }
-        ms.Position = 0;
-        TestZip = ms;
+        testZip = ms.ToArray();
     }
 
-    void IDisposable.Dispose() {
-        TestZip.Position = 0;
-        GC.SuppressFinalize(this);
-    }
+    // Returns a new stream for every call, because test classes run in parallel and reading a zip moves the position of its stream.
+    internal static MemoryStream CreateTestZip() => new MemoryStream(testZip);
 
     /**
     ZipArchiveEntry be sealed.
@@ -79,8 +78,6 @@ public class BackslashTolerantZipArchiveTests : IDisposable {
 
         platformField!.SetValue(entry, Enum.ToObject(platformField.FieldType, 3));
     }
-
-    public static readonly MemoryStream TestZip;
 
     [Fact]
     public void Name_IsNormalized_ForBackslashEntryMadeOnUnix() {
@@ -139,8 +136,7 @@ public class BackslashTolerantZipArchiveTests : IDisposable {
 
     [Fact]
     public void FullName_IsNormalized() {
-        TestZip.Position = 0;
-        using BackslashTolerantZipArchive archive = new BackslashTolerantZipArchive(TestZip, true);
+        using BackslashTolerantZipArchive archive = new BackslashTolerantZipArchive(CreateTestZip());
 
         Assert.Contains(archive.Entries, e => e.FullName == "mod/info.json");
         Assert.DoesNotContain(archive.Entries, e => e.FullName.Contains('\\'));
@@ -148,14 +144,14 @@ public class BackslashTolerantZipArchiveTests : IDisposable {
 
     [Fact]
     public void GetEntry_NormalizesArgument() {
-        using BackslashTolerantZipArchive archive = new BackslashTolerantZipArchive(TestZip, true);
+        using BackslashTolerantZipArchive archive = new BackslashTolerantZipArchive(CreateTestZip());
         Assert.NotNull(archive.GetEntry("mod/info.json"));
         Assert.NotNull(archive.GetEntry("mod\\info.json"));
     }
 
     [Fact]
     public void Dispose_ClosesUnderlyingStream_WhenLeaveOpenFalse() {
-        MemoryStream ms = new MemoryStream(TestZip.ToArray());
+        MemoryStream ms = CreateTestZip();
         BackslashTolerantZipArchive archive = new BackslashTolerantZipArchive(ms, leaveOpen: false);
         archive.Dispose();
         Assert.Throws<ObjectDisposedException>(() => ms.ReadByte());
@@ -163,13 +159,13 @@ public class BackslashTolerantZipArchiveTests : IDisposable {
 
     [Fact]
     public void GetEntry_MissingEntry_ReturnsNull() {
-        using BackslashTolerantZipArchive archive = new BackslashTolerantZipArchive(TestZip, leaveOpen: true);
+        using BackslashTolerantZipArchive archive = new BackslashTolerantZipArchive(CreateTestZip());
         Assert.Null(archive.GetEntry("nonexistent/file.lua"));
     }
 
     [Fact]
     public void Entry_Name_IsAccessible() {
-        using BackslashTolerantZipArchive archive = new BackslashTolerantZipArchive(TestZip, leaveOpen: true);
+        using BackslashTolerantZipArchive archive = new BackslashTolerantZipArchive(CreateTestZip());
         var entry = archive.GetEntry("mod/info.json")!;
         Assert.Equal("info.json", entry.Name);
     }
