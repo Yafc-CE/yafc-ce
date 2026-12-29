@@ -200,6 +200,32 @@ public static partial class DataUtils {
         }
     }
 
+    /// <summary>
+    /// Returns the first fuel set that has any fuel that the <paramref name="entity"/> accepts, or <see langword="null"/> if there is none or the
+    /// entity accepts a favorite fuel, which has priority over the sets. A new recipe row with the entity burns this set (see
+    /// <see cref="RecipeRow.SetDefaultFuels"/>).
+    /// </summary>
+    public static FuelSet? DefaultFuelSet(EntityCrafter entity) {
+        Goods[] acceptedFuels = entity.energy?.fuels ?? [];
+        ProjectPreferences preferences = Project.current.preferences;
+
+        if (acceptedFuels.Any(preferences.favorites.Contains)) {
+            return null;
+        }
+
+        return preferences.fuelSets.Find(s => s.fuels.Any(acceptedFuels.Contains));
+    }
+
+    /// <summary>
+    /// Returns the fuel of a new recipe row with the <paramref name="entity"/> when it has no <see cref="DefaultFuelSet"/>: the first fuel that
+    /// the entity accepts in the order of <see cref="FavoriteFuel"/> (favorite fuels first), or no fuel if it accepts none.
+    /// </summary>
+    public static List<IObjectWithQuality<Goods>> DefaultFuels(EntityCrafter entity) {
+        Goods? best = entity.energy?.fuels.AutoSelect(FavoriteFuel);
+
+        return best is null ? [] : [best.With(Quality.Normal)];
+    }
+
     public static void SetupForProject(Project project) {
         FavoriteFuel = new FavoritesComparer<Goods>(project, FuelOrdering);
         FavoriteCrafter = new FavoritesComparer<EntityCrafter>(project, CrafterOrdering);
@@ -320,19 +346,27 @@ public static partial class DataUtils {
         cstr.SetCoefficient(var, amount);
     }
 
+    /// <summary>
+    /// Orders the user's favorites first, then the objects that the user selected most since the project was opened (see <see cref="RecordUse"/>),
+    /// and the rest by <paramref name="def"/>.
+    /// </summary>
     public class FavoritesComparer<T>(Project project, IComparer<T> def) : IComparer<T> where T : FactorioObject {
         private readonly Dictionary<T, int> bumps = [];
         private readonly IComparer<T> def = def;
         private readonly HashSet<FactorioObject> userFavorites = project.preferences.favorites;
 
-        public void AddToFavorite(T x, int amount = 1) {
+        /// <summary>
+        /// Moves <paramref name="x"/> up in the order, as if the user selected it <paramref name="count"/> times. Does not add it to the favorites.
+        /// </summary>
+        public void RecordUse(T x, int count = 1) {
             if (x == null) {
                 return;
             }
 
             _ = bumps.TryGetValue(x, out int prev);
-            bumps[x] = prev + amount;
+            bumps[x] = prev + count;
         }
+
         public int Compare(T? x, T? y) {
             if (x is null || y is null) {
                 return Comparer<object>.Default.Compare(x, y);

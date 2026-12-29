@@ -75,7 +75,7 @@ public abstract class SelectObjectPanel<TResult, TDisplay> : PseudoScreenWithRes
         completionCallback = result => mapResult(result, obj => {
             if (obj is TDisplay u) {
                 if (options.Ordering is DataUtils.FavoritesComparer<TDisplay> favoritesComparer) {
-                    favoritesComparer.AddToFavorite(u);
+                    favoritesComparer.RecordUse(u);
                 }
 
                 selectItem(u);
@@ -108,6 +108,17 @@ public abstract class SelectObjectPanel<TResult, TDisplay> : PseudoScreenWithRes
     /// </summary>
     protected abstract void NonNullElementDrawer(ImGui gui, TDisplay element);
 
+    /// <summary>
+    /// Called to draw extra controls between the header and the search box. The list gets shorter by their height, so they must leave most of
+    /// its height free.
+    /// </summary>
+    protected virtual void BuildExtraControls(ImGui gui) { }
+
+    /// <summary>
+    /// Builds the list again, for example after <see cref="BuildExtraControls"/> changed what the list shows.
+    /// </summary>
+    protected void RebuildList() => list.RebuildContents();
+
     private bool ElementFilter(TDisplay? data, SearchQuery query)
         // data.Match would return false (do not display) when data is null, but we want to display the null element instead.
         => data?.Match(query) ?? true;
@@ -120,8 +131,12 @@ public abstract class SelectObjectPanel<TResult, TDisplay> : PseudoScreenWithRes
             gui.AllocateSpacing();
         }
 
+        float extraControlsTop = gui.statePosition.Y;
+        BuildExtraControls(gui);
+        // The list gives its height to the extra controls, so that they do not push the end of the panel out of a small window.
+        float listHeight = list.height - (gui.statePosition.Y - extraControlsTop);
         list.BuildSearchBox(gui);
-        list.Build(gui);
+        list.Build(gui, listHeight);
     }
 
     public override bool KeyDown(SDL.SDL_Keysym key) {

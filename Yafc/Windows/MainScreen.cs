@@ -409,6 +409,10 @@ public partial class MainScreen : WindowMain, IKeyboardFocus, IProgress<(string,
             PreferencesScreen.ShowPreviousState();
         }
 
+        if (gui.BuildContextMenuButton(LSs.FuelSetsManage) && gui.CloseDropdown()) {
+            FuelSetsScreen.Show(null);
+        }
+
         if (gui.BuildContextMenuButton(LSs.MenuSummary) && gui.CloseDropdown()) {
             ShowSummaryTab();
         }

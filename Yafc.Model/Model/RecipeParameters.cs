@@ -19,6 +19,7 @@ public enum WarningFlags {
     // Warnings
     RecipeNotAllowed = 1 << 11,
     EntityNotAllowed = 1 << 12,
+    FuelSetNotAccepted = 1 << 13,
 
     MaximumForWarning = EntityNotSpecified - 1,
     // Static errors
@@ -79,29 +80,7 @@ internal class RecipeParameters(float recipeTime, float fuelUsagePerSecondPerBui
 
             // Special case for fuel
             if (energy != null && fuel != null) {
-                var fluid = fuel.target.fluid;
-                energyPerUnitOfFuel = fuel.target.fuelValue;
-
-                if (energy.type == EntityEnergyType.FluidHeat) {
-                    if (fluid == null) {
-                        warningFlags |= WarningFlags.FuelWithTemperatureNotLinked;
-                    }
-                    else {
-                        int temperature = fluid.temperature;
-
-                        if (temperature > energy.workingTemperature.max) {
-                            temperature = energy.workingTemperature.max;
-                            warningFlags |= WarningFlags.FuelTemperatureExceedsMaximum;
-                        }
-
-                        float heatCap = fluid.heatCapacity;
-                        energyPerUnitOfFuel = (temperature - energy.workingTemperature.min) * heatCap;
-                    }
-                }
-
-                if (fluid != null && !energy.acceptedTemperature.Contains(fluid.temperature)) {
-                    warningFlags |= WarningFlags.FuelDoesNotProvideEnergy;
-                }
+                energyPerUnitOfFuel = EnergyPerUnitOfFuel(energy, fuel.target, ref warningFlags);
 
                 if (energyPerUnitOfFuel > 0f) {
                     fuelUsagePerSecondPerBuilding = energyUsage <= 0f ? 0f : energyUsage / (energyPerUnitOfFuel * energy.effectivity);
@@ -115,6 +94,10 @@ internal class RecipeParameters(float recipeTime, float fuelUsagePerSecondPerBui
                 fuelUsagePerSecondPerBuilding = energyUsage;
                 warningFlags |= WarningFlags.FuelNotSpecified;
                 energy ??= new EntityEnergy { type = EntityEnergyType.Void };
+            }
+
+            if (row.hasUnacceptedFuelSet) {
+                warningFlags |= WarningFlags.FuelSetNotAccepted;
             }
 
             // Special case for generators
@@ -219,5 +202,37 @@ internal class RecipeParameters(float recipeTime, float fuelUsagePerSecondPerBui
         }
 
         return new RecipeParameters(recipeTime, fuelUsagePerSecondPerBuilding, warningFlags, activeEffects, modules);
+    }
+
+    /// <summary>
+    /// Returns the energy that an entity with this <paramref name="energy"/> source gets from one unit of the <paramref name="fuel"/>, and adds
+    /// the warnings about the fuel to <paramref name="warningFlags"/>.
+    /// </summary>
+    internal static float EnergyPerUnitOfFuel(EntityEnergy energy, Goods fuel, ref WarningFlags warningFlags) {
+        Fluid? fluid = fuel.fluid;
+        float energyPerUnitOfFuel = fuel.fuelValue;
+
+        if (energy.type == EntityEnergyType.FluidHeat) {
+            if (fluid == null) {
+                warningFlags |= WarningFlags.FuelWithTemperatureNotLinked;
+            }
+            else {
+                int temperature = fluid.temperature;
+
+                if (temperature > energy.workingTemperature.max) {
+                    temperature = energy.workingTemperature.max;
+                    warningFlags |= WarningFlags.FuelTemperatureExceedsMaximum;
+                }
+
+                float heatCap = fluid.heatCapacity;
+                energyPerUnitOfFuel = (temperature - energy.workingTemperature.min) * heatCap;
+            }
+        }
+
+        if (fluid != null && !energy.acceptedTemperature.Contains(fluid.temperature)) {
+            warningFlags |= WarningFlags.FuelDoesNotProvideEnergy;
+        }
+
+        return energyPerUnitOfFuel;
     }
 }
