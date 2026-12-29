@@ -73,6 +73,7 @@ Date:
         - Tooltips on a production sheet no longer sometimes show an element one line lower than the one under the mouse. The page header now ends before the scrollbar, like the page.
         - A tooltip no longer appears for an element covered by a dropdown, and disappears when the dropdown with its element closes after a click.
         - Legacy Summary: clicking the filtered column again shows all rows again, instead of only removing the highlight.
+        - Fix loading projects where two objects marked as accessible or inaccessible become the same object after a mod change.
     Internal changes:
         - Enable diagnostic "CA1061 Do not hide base class methods" as error
         - Enable diagnostic "IDE0052 Remove unread private members" as warning

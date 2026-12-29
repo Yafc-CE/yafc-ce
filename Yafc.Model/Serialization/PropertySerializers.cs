@@ -341,13 +341,15 @@ internal class DictionarySerializer<TOwner, TCollection, TKey, TValue>(PropertyI
 
         if (reader.ReadStartObject()) {
             while (reader.TokenType != JsonTokenType.EndObject) {
+                string? savedKey = reader.GetString();
                 var key = KeySerializer.ReadFromJsonProperty(ref reader, context, owner);
                 _ = reader.Read();
                 var value = ValueSerializer.ReadFromJson(ref reader, context, owner);
                 _ = reader.Read();
 
-                if (key != null && value != null) {
-                    dictionary.Add(key, value);
+                // Two saved keys can become the same object, e.g. removed fluid temperatures. The exact name of the object wins.
+                if (key != null && value != null && (!dictionary.ContainsKey(key) || KeySerializer.GetJsonProperty(key) == savedKey)) {
+                    dictionary[key] = value;
                 }
             }
         }
