@@ -916,9 +916,9 @@ match:
         CalculateFlow(null);
 
         if (solution.diagnosticsRan) {
-            // The slack solve of the diagnostics minimized only the slack, so the recipe costs did not steer this solution. Every result of a
-            // solve that ignored the costs is unreliable, so report this error first.
-            return LSs.ProductionTableCostsIgnored;
+            // A model without an exact solution matters more than the built buildings. If the solve also ignored the costs, every result
+            // is unreliable.
+            return solution.costsIgnored ? LSs.ProductionTableCostsIgnored : LSs.ProductionTableLeastImbalance;
         }
 
         return builtCountExceeded ? LSs.ProductionTableRequiresMoreBuildings : null;
@@ -1102,7 +1102,8 @@ match:
             }
         }
 
-        return (sources, splits);
+        // Several recipes can make the same linked products.
+        return (sources, [.. splits.Distinct()]);
     }
 
     public bool FindLink(IObjectWithQuality<Goods> goods, [MaybeNullWhen(false)] out IProductionLink link) {

@@ -922,8 +922,7 @@ public class ProductionLink(ProductionTable group, IObjectWithQuality<Goods> goo
 
         LinkNotMatched = 1 << 0,
         /// <summary>
-        /// Indicates if there is a feedback loop that could not get balanced.
-        /// It doesn't mean that this link is the problem, but it's a part of the loop.
+        /// The solver could not balance this link. The link may not be the problem itself.
         /// </summary>
         LinkRecursiveNotMatched = 1 << 1,
         HasConsumption = 1 << 2,
