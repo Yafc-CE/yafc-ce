@@ -19,8 +19,8 @@
 //         Changes to the code that do not affect the behavior of the program.
 
 ----------------------------------------------------------------------------------------------------------------------
-Version:
-Date:
+Version: 2.22.0
+Date: 30 December 2026
     Features:
         - Update the column menu and "List and search all" button icons so they are no longer mistaken for sorting.
         - Update the default save location for new projects to the Documents folder instead of the YAFC folder.
