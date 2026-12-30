@@ -982,22 +982,26 @@ public class ProductionLink(ProductionTable group, IObjectWithQuality<Goods> goo
                 yield return LSs.LinkWarningNoConsumption;
             }
 
-            if (flags.HasFlags(Flags.ChildNotMatched)) {
-                yield return LSs.LinkWarningUnmatchedNestedLink;
+            foreach (string warning in NotMatchedWarnings(flags, notMatchedFlow)) {
+                yield return warning;
             }
 
             if (!flags.HasFlags(Flags.HasProductionAndConsumption) && owner.owner is RecipeRow recipeRow && recipeRow.FindLink(goods, out _)) {
                 yield return LSs.LinkMessageRemoveToLinkWithParent;
             }
+        }
+    }
 
-            if (flags.HasFlags(Flags.LinkRecursiveNotMatched)) {
-                if (notMatchedFlow <= 0f) {
-                    yield return LSs.LinkWarningNegativeFeedback;
-                }
-                else {
-                    yield return LSs.LinkWarningNeedsOverproduction;
-                }
-            }
+    /// <summary>
+    /// Returns the warnings of a link that is not matched, because of a nested link or because the solver could not balance it.
+    /// </summary>
+    internal static IEnumerable<string> NotMatchedWarnings(Flags flags, float notMatchedFlow) {
+        if (flags.HasFlags(Flags.ChildNotMatched)) {
+            yield return LSs.LinkWarningUnmatchedNestedLink;
+        }
+
+        if (flags.HasFlags(Flags.LinkRecursiveNotMatched)) {
+            yield return notMatchedFlow <= 0f ? LSs.LinkWarningNegativeFeedback : LSs.LinkWarningNeedsOverproduction;
         }
     }
 
