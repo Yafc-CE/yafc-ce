@@ -66,6 +66,38 @@ public class ProductionSummaryTests {
         AssertAsh(summary, 4 * 10 * AshPerBuilding, 3 * 10 * AshPerBuilding);
     }
 
+    [Fact]
+    public async Task Undo_OfAMultiplier_RestoresTheFlows() {
+        LegacySummary summary = CreateSummary();
+        UndoSystem undo = summary.page.owner.undo;
+        undo.FlushPendingChanges();
+        summary.entry.SetMultiplier(4f);
+        undo.FlushPendingChanges();
+        await summary.page.SolvePage();
+        AssertAsh(summary, 4 * 10 * AshPerBuilding, 3 * 10 * AshPerBuilding);
+
+        undo.PerformUndo();
+        await summary.page.SolvePage();
+
+        AssertAsh(summary, 2 * 10 * AshPerBuilding, 3 * 10 * AshPerBuilding);
+    }
+
+    [Fact]
+    public async Task Solve_AfterThePagesSolvedThemselves_UpdatesTheFlows() {
+        LegacySummary summary = CreateSummary();
+        await summary.page.SolvePage();
+        summary.producer.RecordUndo().fixedBuildings = 20f;
+        summary.subgroupProducer.RecordUndo().fixedBuildings = 30f;
+        summary.page.owner.undo.FlushPendingChanges();
+        await ((ProjectPage)summary.producer.owner.owner).SolvePage();
+        await ((ProjectPage)summary.subgroupProducer.owner.owner).SolvePage();
+
+        summary.page.SetToRecalculate();
+        await summary.page.SolvePage();
+
+        AssertAsh(summary, 2 * 20 * AshPerBuilding, 3 * 30 * AshPerBuilding);
+    }
+
     // Nothing uses the ash, so the link needs exactly the 4.5 ash per second that the page makes.
     [Fact]
     public async Task Solve_StoresTheErrorOfThePage() {
