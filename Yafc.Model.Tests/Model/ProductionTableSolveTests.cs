@@ -760,6 +760,34 @@ public class ProductionTableSolveTests {
         Assert.Contains(link.capturedRecipes, r => r.RecipeRow == research);
     }
 
+    [Fact]
+    public async Task Solve_ImplicitLink_IsTheLinkOfTheProductAndOfTheIngredient() {
+        (ProductionTable table, ProjectPage page, RecipeRow producer, RecipeRow consumer) = CreateImplicitLinkSheet();
+
+        string error = await table.Solve(page);
+
+        Assert.Null(error);
+        IProductionLink implicitLink = Assert.Single(table.implicitLinks);
+        Assert.Same(implicitLink, Assert.Single(producer.Products).Link);
+        Assert.Same(implicitLink, Assert.Single(consumer.Ingredients).Link);
+    }
+
+    // The consumer needs more uncommon packs than the producer makes. The user does not see the implicit link, so the rows must warn.
+    [Fact]
+    public async Task Solve_ImplicitLinkThatIsNotMatched_MarksTheRecipesThatUseIt() {
+        (ProductionTable table, ProjectPage page, RecipeRow producer, RecipeRow consumer) = CreateImplicitLinkSheet();
+        producer.fixedBuildings = 1f;
+        consumer.fixedBuildings = 2f;
+        SetCost("pack", 1f);
+
+        string error = await table.Solve(page);
+
+        Assert.Equal(LSs.ProductionTableLeastImbalance.L(), error);
+        Assert.True(Assert.Single(table.implicitLinks).notMatchedFlow < 0f);
+        Assert.True(producer.warningFlags.HasFlag(WarningFlags.DeadlockCandidate));
+        Assert.True(consumer.warningFlags.HasFlag(WarningFlags.DeadlockCandidate));
+    }
+
     /// <summary>
     /// Records the thread switches, and runs <paramref name="onForeground"/> when the solve switches back to the foreground thread.
     /// </summary>
@@ -794,5 +822,21 @@ public class ProductionTableSolveTests {
         ProductionLink link = CreateLink(table, "ash", amount, algorithm);
 
         return (table, page, producer, consumer, link);
+    }
+
+    /// <summary>
+    /// Creates a sheet where "make-pack" makes the uncommon packs that "use-pack" uses. The research needs normal packs, so the uncommon packs get
+    /// an implicit link.
+    /// </summary>
+    private static (ProductionTable table, ProjectPage page, RecipeRow producer, RecipeRow consumer) CreateImplicitLinkSheet() {
+        Project project = LuaDependentTestHelper.GetProjectForLua(ScienceLua);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        Quality uncommon = Database.qualities.all.Single(q => q.name == "uncommon");
+        table.AddRecipe(Database.recipes.all.Single(r => r.name == "make-pack").With(uncommon), DataUtils.DeterministicComparer);
+        table.AddRecipe(Database.recipes.all.Single(r => r.name == "use-pack").With(uncommon), DataUtils.DeterministicComparer);
+        table.AddRecipe(Database.technologies.all.Single().With(Quality.Normal), DataUtils.DeterministicComparer);
+        _ = CreateLink(table, "pack");
+
+        return (table, page, table.recipes[0], table.recipes[1]);
     }
 }

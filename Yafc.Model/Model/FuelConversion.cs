@@ -38,7 +38,7 @@ internal sealed class FuelConversion(RecipeRow row, ISolverRow rowColumn, IObjec
     public double fuelPerSecond { get; private set; }
 
     public RecipeLinks links { get; } = new() { ingredients = [null] };
-    public ProductionLink? fuelLink => links.ingredients[0];
+    public IProductionLink? fuelLink => links.ingredients[0];
     public IProductionLink? spentFuelLink => spentFuel is null ? null : links.products[0, spentFuel.quality];
 
     /// <summary>

@@ -488,7 +488,7 @@ goodsHaveNoProduction:;
             if (recipe.fuel != Database.voidEnergy || recipe.entity == null || recipe.entity.target.energy.type != EntityEnergyType.Void) {
                 IReadOnlyList<RecipeRowIngredient> burnedFuels = recipe.BurnedFuelsInformation;
 
-                foreach ((IObjectWithQuality<Goods>? fuel, float fuelAmount, ProductionLink? fuelLink, _) in burnedFuels) {
+                foreach ((IObjectWithQuality<Goods>? fuel, float fuelAmount, IProductionLink? fuelLink, _) in burnedFuels) {
                     grid.Next();
                     view.BuildGoodsIcon(gui, fuel, fuelLink, fuelAmount, ProductDropdownType.Fuel, recipe, recipe.linkRoot, HintLocations.OnProducingRecipes);
                 }

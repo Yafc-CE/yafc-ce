@@ -63,6 +63,17 @@ data = {
           { type = "item", name = "pack", amount = 1 },
         },
       },
+      ["use-pack"] = {
+        type = "recipe",
+        name = "use-pack",
+        ingredients = {
+          { type = "item", name = "pack", amount = 1 },
+        },
+        energy_required = 1,
+        results = {
+          { type = "item", name = "ore", amount = 1 },
+        },
+      },
     },
     quality = {
       normal = {

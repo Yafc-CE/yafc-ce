@@ -24,6 +24,7 @@ Date:
     Fixes:
         - Fix pages that show an outdated error, or none, after the Legacy Summary solved them.
         - Fix the Legacy Summary keeping old amounts: an edit of it now updates the amounts of pages that changed earlier, and undoing a change of a multiplier restores the amounts.
+        - Fix recipes showing the quality science packs that they use as not linked, when they are linked implicitly.
 ----------------------------------------------------------------------------------------------------------------------
 Version: 2.22.0
 Date: 30 December 2026

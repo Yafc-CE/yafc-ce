@@ -213,11 +213,13 @@ public class ModuleTemplateBuilder {
     public ModuleTemplate Build(ModelObject owner) => ModuleTemplate.Build(owner, this);
 }
 
-// Stores collection on ProductionLink recipe was linked to the previous computation
+/// <summary>
+/// The links that the ingredients, the products and the fuel of a row used in the previous computation.
+/// </summary>
 internal class RecipeLinks {
-    public required ProductionLink?[] ingredients;
+    public required IProductionLink?[] ingredients;
     public ProductionQualityLink products = new();
-    public ProductionLink? fuel;
+    public IProductionLink? fuel;
 }
 
 /// <summary>
@@ -292,7 +294,7 @@ public interface ISolverRow {
     internal RecipeParameters parameters { get; }
     internal double recipesPerSecond { set; }
     /// <summary>
-    /// Storage for the <see cref="ProductionLink"/>s that affect each of this row's ingredients and products (including fuel)
+    /// Storage for the <see cref="IProductionLink"/>s that affect each of this row's ingredients and products (including fuel)
     /// </summary>
     internal RecipeLinks links { get; }
 
@@ -635,7 +637,7 @@ public sealed partial class RecipeRow : ModelObject<ProductionTable>, IGroupedEl
         this.recipe = recipe;
 
         links = new RecipeLinks {
-            ingredients = recipe is null ? [] : new ProductionLink[recipe.target.ingredients.Length],
+            ingredients = recipe is null ? [] : new IProductionLink[recipe.target.ingredients.Length],
         };
     }
 
@@ -1022,13 +1024,13 @@ public sealed record SelectedSurface {
 /// <summary>
 /// An ingredient for a recipe row, as reported to the UI.
 /// </summary>
-public record RecipeRowIngredient(IObjectWithQuality<Goods>? Goods, float Amount, ProductionLink? Link, Goods[]? Variants) {
+public record RecipeRowIngredient(IObjectWithQuality<Goods>? Goods, float Amount, IProductionLink? Link, Goods[]? Variants) {
     /// <summary>
     /// Convert from a <see cref="SolverIngredient"/> (the form initially generated when reporting ingredients) to a
     /// <see cref="RecipeRowIngredient"/>.
     /// </summary>
     internal static RecipeRowIngredient FromSolver(SolverIngredient value)
-        => new(value.Goods, value.Amount, value.Link as ProductionLink, value.Variants);
+        => new(value.Goods, value.Amount, value.Link, value.Variants);
 }
 
 /// <summary>

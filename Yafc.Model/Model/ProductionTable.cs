@@ -763,7 +763,7 @@ match:
                     AddLinkCoefficient(model, link, i, recipe, -ingredient.Amount);
                 }
 
-                links.ingredients[ingredient.LinkIndex] = link as ProductionLink;
+                links.ingredients[ingredient.LinkIndex] = link;
             }
 
             links.fuel = null;
@@ -772,7 +772,7 @@ match:
                 float fuelAmount = recipe.parameters.fuelUsagePerSecondPerRecipe;
 
                 if (recipe.FindLink(recipe.fuel, out var link)) {
-                    links.fuel = link as ProductionLink;
+                    links.fuel = link;
                     link.flags |= ProductionLink.Flags.HasConsumption;
                     AddLinkCoefficient(model, link, i, recipe, -fuelAmount);
                 }
