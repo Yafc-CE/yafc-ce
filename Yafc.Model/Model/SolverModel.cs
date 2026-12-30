@@ -273,6 +273,11 @@ internal sealed class SolverModel(List<ISolverRow> recipes, List<IProductionLink
 
         // Adds a slack variable, for cost of the goods per unit, that lets the link have unmet consumption (negative) or unneeded production.
         void addSlack(IProductionLink link, bool negative) {
+            if (link.DisplayLink is null) {
+                // The user cannot see the energy link of a row with several fuels. The slack on the links of its fuels can balance it.
+                return;
+            }
+
             float cost = goodsCost(link);
 
             if (cost == 0) {

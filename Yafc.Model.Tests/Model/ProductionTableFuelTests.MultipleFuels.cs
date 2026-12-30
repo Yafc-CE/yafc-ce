@@ -208,6 +208,37 @@ public partial class ProductionTableFuelTests {
         Assert.True(row.warningFlags.HasFlag(WarningFlags.DeadlockCandidate));
     }
 
+    // The smelters burn 75 MW, but the sheet gets less or more fuel than that. The user does not see the energy link of the row, so the
+    // diagnostics must mark the link of a fuel. With a link of the ash, burning coal makes two linked goods, the energy and the ash.
+    [Theory]
+    [InlineData("coal", "canister", -10f, -1f, false)]
+    [InlineData("canister", "coal", -1f, -10f, false)]
+    [InlineData("coal", "canister", -20f, -5f, false)]
+    [InlineData("canister", "coal", -5f, -20f, false)]
+    [InlineData("coal", "canister", -20f, -5f, true)]
+    [InlineData("canister", "coal", -5f, -20f, true)]
+    public async Task Solve_FuelsThatDoNotFitTheFixedBuildings_MarksTheLinkOfAFuel(string first, string second, float firstAmount, float secondAmount,
+        bool linkAsh) {
+
+        (ProductionTable table, ProjectPage page) = CreatePage();
+        CostAnalysis.Instance.cost[Goods("coal").target] = 1;
+        CostAnalysis.Instance.cost[Goods("canister").target] = 1;
+        RecipeRow row = AddSmelter(table, first, second);
+        row.fixedBuildings = 1000f;
+        ProductionLink firstLink = CreateLink(table, first, firstAmount);
+        ProductionLink secondLink = CreateLink(table, second, secondAmount);
+
+        if (linkAsh) {
+            CreateLink(table, "ash", 1f).algorithm = LinkAlgorithm.AllowOverProduction;
+        }
+
+        string error = await table.Solve(page);
+
+        Assert.Equal(LSs.ProductionTableLeastImbalance.L(), error);
+        Assert.True((firstLink.flags | secondLink.flags).HasFlag(ProductionLink.Flags.LinkRecursiveNotMatched));
+        Assert.False(row.fuelEnergyLink!.flags.HasFlag(ProductionLink.Flags.LinkRecursiveNotMatched));
+    }
+
     // As ProductionTableImportCostsTests.BuildSolverModel_ImportedFuel_CostsOnlyWhenTheRecipeCostDoesNotIncludeTheEnergy, for the fuels that
     // the FuelConversions of a row with several fuels burn. The second fuel also has a tiny cost of its priority, 0.0001 here, which the
     // precision of 3 decimals ignores.
