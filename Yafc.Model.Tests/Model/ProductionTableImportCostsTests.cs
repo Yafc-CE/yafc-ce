@@ -1,6 +1,7 @@
 ﻿using System.Linq;
 using System.Threading.Tasks;
 using Xunit;
+using static Yafc.Model.Tests.ProductionTableTestHelper;
 
 namespace Yafc.Model.Tests.Model;
 
@@ -49,7 +50,7 @@ public class ProductionTableImportCostsTests {
     public void BuildSolverModel_ImportedFuel_CostsOnlyWhenTheRecipeCostDoesNotIncludeTheEnergy(float energyCost, bool fuelCosts) {
         Sheet sheet = CreateSheet();
         SetCosts(2f, 0f);
-        CostAnalysis.Instance.cost[Database.goods.all.Single(g => g.name == "electricity")] = 1f;
+        SetCost("electricity", 1f);
         Recipe recipe = (Recipe)Database.recipes.all.Single(r => r.name == "recipe");
         CostAnalysis.Instance.recipeCostBreakdown[recipe] = CostAnalysis.Instance.recipeCostBreakdown[recipe] with { EnergyCost = energyCost };
 
@@ -65,10 +66,10 @@ public class ProductionTableImportCostsTests {
     [Fact]
     public void BuildSolverModel_RecipeThatGivesBackItsIngredient_CostsOnlyTheNetImport() {
         Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
-        ProductionTable table = CreateTable(project);
+        (ProductionTable table, _) = CreatePage(project);
         RecipeRow producer = AddRecipe(table, "recipe");
         RecipeRow consumer = AddRecipe(table, "recipe2");
-        Assert.True(table.CreateLink(Database.items.all.Single(g => g.name == "ash").With(Quality.Normal)));
+        _ = CreateLink(table, "ash");
         SetCosts(2f, 0f);
 
         SolverModel model = table.BuildSolverModel();
@@ -84,21 +85,17 @@ public class ProductionTableImportCostsTests {
     [InlineData(4f, 0d, 1d)] // "plate-from-a" costs 5. If "plate-from-b" paid for all 10 catalyst, it would cost 12.
     public async Task Solve_CompetingRecipes_ChoosesTheRecipeWithCheaperImports(float oreACost, double expectedFromARate, double expectedFromBRate) {
         Project project = LuaDependentTestHelper.GetProjectForLua(CompetingRecipesLua);
-        ProjectPage page = new(project, typeof(ProductionTable));
-        project.pages.Add(page);
-        ProductionTable table = (ProductionTable)page.content;
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
         RecipeRow fromA = AddRecipe(table, "plate-from-a");
         RecipeRow fromB = AddRecipe(table, "plate-from-b");
-        IObjectWithQuality<Goods> plate = Database.items.all.Single(g => g.name == "plate").With(Quality.Normal);
-        Assert.True(table.CreateLink(plate));
-        table.links.Single(l => l.goods == plate).amount = 1f;
+        _ = CreateLink(table, "plate", 1f);
 
-        CostAnalysis.Instance.recipeCost[(Recipe)fromA.recipe.target] = 1f;
-        CostAnalysis.Instance.recipeCost[(Recipe)fromB.recipe.target] = 1f;
-        CostAnalysis.Instance.cost[Database.items.all.Single(g => g.name == "ore-a")] = oreACost;
-        CostAnalysis.Instance.cost[Database.items.all.Single(g => g.name == "ore-b")] = 1f;
-        CostAnalysis.Instance.cost[Database.items.all.Single(g => g.name == "catalyst")] = 1f;
-        CostAnalysis.Instance.cost[plate.target] = 1f;
+        SetRecipeCost("plate-from-a", 1f);
+        SetRecipeCost("plate-from-b", 1f);
+        SetCost("ore-a", oreACost);
+        SetCost("ore-b", 1f);
+        SetCost("catalyst", 1f);
+        SetCost("plate", 1f);
 
         string error = await table.Solve(page);
 
@@ -111,13 +108,13 @@ public class ProductionTableImportCostsTests {
     [Fact]
     public void BuildSolverModel_RecipeThatBurnsWhatItMakes_CostsOnlyTheNetImportOfTheFuel() {
         Project project = LuaDependentTestHelper.GetProjectForLua(CompetingRecipesLua);
-        ProductionTable table = CreateTable(project);
+        (ProductionTable table, _) = CreatePage(project);
         RecipeRow row = AddRecipe(table, "coal-from-ore-a");
         Recipe recipe = (Recipe)row.recipe.target;
-        CostAnalysis.Instance.recipeCost[recipe] = 1f;
+        SetRecipeCost("coal-from-ore-a", 1f);
         CostAnalysis.Instance.recipeCostBreakdown[recipe] = CostAnalysis.Instance.recipeCostBreakdown[recipe] with { EnergyCost = 0f };
-        CostAnalysis.Instance.cost[Database.items.all.Single(g => g.name == "ore-a")] = 1f;
-        CostAnalysis.Instance.cost[Database.items.all.Single(g => g.name == "coal")] = 5f;
+        SetCost("ore-a", 1f);
+        SetCost("coal", 5f);
 
         SolverModel model = table.BuildSolverModel();
 
@@ -130,12 +127,10 @@ public class ProductionTableImportCostsTests {
     [Fact]
     public void BuildSolverModel_NestedTable_DoesNotImportTheGoodsOfTheParentLinks() {
         Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
-        ProductionTable table = CreateTable(project);
+        (ProductionTable table, _) = CreatePage(project);
         RecipeRow producer = AddRecipe(table, "recipe");
-        RecipeRow header = new(table);
-        header.subgroup = new ProductionTable(header);
-        table.recipes.Add(header);
-        RecipeRow consumer = AddRecipe(header.subgroup, "recipe2");
+        (_, ProductionTable nested) = AddNestedTable(table);
+        RecipeRow consumer = AddRecipe(nested, "recipe2");
         CreateLinks(table);
         SetCosts(2f, 0f);
 
@@ -146,22 +141,20 @@ public class ProductionTableImportCostsTests {
     }
 
     private static void SetCosts(float dummy1Cost, float dummy2Cost) {
-        CostAnalysis.Instance.recipeCost[(Recipe)Database.recipes.all.Single(r => r.name == "recipe")] = 1f;
-        CostAnalysis.Instance.recipeCost[(Recipe)Database.recipes.all.Single(r => r.name == "recipe2")] = 1f;
-        CostAnalysis.Instance.cost[Database.items.all.Single(g => g.name == "dummy_1")] = dummy1Cost;
-        CostAnalysis.Instance.cost[Database.items.all.Single(g => g.name == "dummy_2")] = dummy2Cost;
-        CostAnalysis.Instance.cost[Database.items.all.Single(g => g.name == "dummy_3")] = 7f;
-        CostAnalysis.Instance.cost[Database.items.all.Single(g => g.name == "ash")] = 5f;
-        CostAnalysis.Instance.cost[Database.goods.all.Single(g => g.name == "electricity")] = 0f;
+        SetRecipeCost("recipe", 1f);
+        SetRecipeCost("recipe2", 1f);
+        SetCost("dummy_1", dummy1Cost);
+        SetCost("dummy_2", dummy2Cost);
+        SetCost("dummy_3", 7f);
+        SetCost("ash", 5f);
+        SetCost("electricity", 0f);
     }
-
-    private static double ColumnCost(SolverModel model, RecipeRow row) => model.columnCosts[model.recipes.FindIndex(r => r.RecipeRow == row)];
 
     private sealed record Sheet(ProductionTable table, RecipeRow producer, RecipeRow consumer);
 
     private static Sheet CreateSheet() {
         Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
-        ProductionTable table = CreateTable(project);
+        (ProductionTable table, _) = CreatePage(project);
         RecipeRow producer = AddRecipe(table, "recipe");
         RecipeRow consumer = AddRecipe(table, "recipe2");
         CreateLinks(table);
@@ -169,13 +162,7 @@ public class ProductionTableImportCostsTests {
         return new Sheet(table, producer, consumer);
     }
 
-    private static ProductionTable CreateTable(Project project) {
-        ProjectPage page = new(project, typeof(ProductionTable));
-        project.pages.Add(page);
-
-        return (ProductionTable)page.content;
-    }
-
+    // Keeps the crafter that the table selects, because the sheets of these tests have different crafters.
     private static RecipeRow AddRecipe(ProductionTable table, string name) {
         table.AddRecipe(Database.recipes.all.Single(r => r.name == name).With(Quality.Normal), DataUtils.DeterministicComparer);
 
@@ -184,7 +171,7 @@ public class ProductionTableImportCostsTests {
 
     private static void CreateLinks(ProductionTable table) {
         foreach (string name in new[] { "dummy_3", "ash" }) {
-            Assert.True(table.CreateLink(Database.items.all.Single(g => g.name == name).With(Quality.Normal)));
+            _ = CreateLink(table, name);
         }
     }
 }

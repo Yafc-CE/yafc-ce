@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Xunit;
 using Yafc.I18n;
+using static Yafc.Model.Tests.ProductionTableTestHelper;
 
 namespace Yafc.Model.Tests.Model;
 
@@ -270,7 +271,7 @@ public class ProductionTableSolveTests {
         Project project = LuaDependentTestHelper.GetProjectForLua(SheetLua);
         (ProductionTable table, ProjectPage page) = CreatePage(project);
         RecipeRow row = AddRecipe(table, "recipe", crafterName: "assembling-machine-f1");
-        row.fuel = Database.items.all.Single(i => i.name == "fuel").With(Quality.Normal);
+        row.fuel = GetGoods("fuel");
         ProductionLink link = CreateLink(table, "fuel", -0.1f, LinkAlgorithm.Match);
 
         string error = await table.Solve(page);
@@ -636,53 +637,4 @@ public class ProductionTableSolveTests {
 
         return (table, page, producer, consumer, link);
     }
-
-    private static (ProductionTable table, ProjectPage page) CreatePage(Project project) {
-        ProjectPage page = new(project, typeof(ProductionTable));
-        project.pages.Add(page);
-
-        return ((ProductionTable)page.content, page);
-    }
-
-    /// <summary>
-    /// Adds a recipe to the table. Unless the test selects another crafter, every row uses the same electric crafter, so the rate of a fixed
-    /// number of buildings does not depend on the crafter that would be selected automatically.
-    /// </summary>
-    /// <param name="fixedBuildings">The number of buildings to fix, or 0 to let the solver choose the rate.</param>
-    private static RecipeRow AddRecipe(ProductionTable table, string recipeName, float fixedBuildings = 0f, string crafterName = "assembling-machine-e1") {
-        table.AddRecipe(Database.recipes.all.Single(r => r.name == recipeName).With(Quality.Normal), DataUtils.DeterministicComparer);
-        RecipeRow row = table.recipes[^1];
-        row.entity = Database.allCrafters.Single(c => c.name == crafterName).With(Quality.Normal);
-        row.fixedBuildings = fixedBuildings; // This must be after the entity, because changing the entity clears the fixed buildings.
-
-        return row;
-    }
-
-    private static (RecipeRow header, ProductionTable nested) AddNestedTable(ProductionTable table) {
-        RecipeRow header = new(table);
-        header.subgroup = new ProductionTable(header);
-        table.recipes.Add(header);
-
-        return (header, header.subgroup);
-    }
-
-    private static ProductionLink CreateLink(ProductionTable table, string goodsName, float amount, LinkAlgorithm algorithm) {
-        IObjectWithQuality<Goods> goods = Database.items.all.Single(g => g.name == goodsName).With(Quality.Normal);
-        Assert.True(table.CreateLink(goods));
-        ProductionLink link = table.links.Single(l => l.goods == goods);
-        link.amount = amount;
-        link.algorithm = algorithm;
-
-        return link;
-    }
-
-    /// <summary>
-    /// The solver weights its slack variables by the cost of the goods, so the goods of the loops need a cost for the diagnostics to find them.
-    /// </summary>
-    private static void SetCost(string goodsName, float cost) => CostAnalysis.Instance.cost[Database.items.all.Single(g => g.name == goodsName)] = cost;
-
-    /// <summary>
-    /// The solver minimizes the sum of the costs of the recipes, weighted by their rates.
-    /// </summary>
-    private static void SetRecipeCost(string recipeName, float cost) => CostAnalysis.Instance.recipeCost[(Recipe)Database.recipes.all.Single(r => r.name == recipeName)] = cost;
 }

@@ -1,12 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using Xunit;
 using Yafc.Blueprints;
 using Yafc.I18n;
+using static Yafc.Model.Tests.ProductionTableTestHelper;
 
 namespace Yafc.Model.Tests.Model;
 
@@ -177,10 +176,8 @@ public partial class ProductionTableFuelTests {
     [Fact]
     public async Task Solve_RowInANestedTable_UsesTheLinksOfTheParentTable() {
         (ProductionTable table, ProjectPage page) = CreatePage();
-        RecipeRow header = new(table);
-        header.subgroup = new ProductionTable(header);
-        table.recipes.Add(header);
-        RecipeRow row = AddSmelter(header.subgroup, "coal", "canister");
+        (_, ProductionTable nested) = AddNestedTable(table);
+        RecipeRow row = AddSmelter(nested, "coal", "canister");
         _ = CreateLink(table, "plate", 1f);
         ProductionLink coal = CreateLink(table, "coal", -0.1f);
 
@@ -194,7 +191,7 @@ public partial class ProductionTableFuelTests {
     [Fact]
     public async Task Solve_RecipeThatBurnsMoreOfItsProductThanItMakes_MarksTheLinkOfTheFuel() {
         (ProductionTable table, ProjectPage page) = CreatePage();
-        CostAnalysis.Instance.cost[Goods("coal").target] = 1;
+        SetCost("coal", 1f);
         RecipeRow row = AddRow(table, "dig-coal", null);
         row.SetFuels([Goods("coal"), Goods("wood")]);
         ProductionLink coal = CreateLink(table, "coal", 1f);
@@ -221,8 +218,8 @@ public partial class ProductionTableFuelTests {
         bool linkAsh) {
 
         (ProductionTable table, ProjectPage page) = CreatePage();
-        CostAnalysis.Instance.cost[Goods("coal").target] = 1;
-        CostAnalysis.Instance.cost[Goods("canister").target] = 1;
+        SetCost("coal", 1f);
+        SetCost("canister", 1f);
         RecipeRow row = AddSmelter(table, first, second);
         row.fixedBuildings = 1000f;
         ProductionLink firstLink = CreateLink(table, first, firstAmount);
@@ -250,8 +247,8 @@ public partial class ProductionTableFuelTests {
         RecipeRow row = AddSmelter(table, "coal", "canister");
         Recipe recipe = (Recipe)row.recipe!.target; // null-forgiving: AddSmelter adds a recipe.
         CostAnalysis.Instance.recipeCostBreakdown[recipe] = CostAnalysis.Instance.recipeCostBreakdown[recipe] with { EnergyCost = energyCost };
-        CostAnalysis.Instance.cost[Goods("coal").target] = 3f;
-        CostAnalysis.Instance.cost[Goods("canister").target] = 5f;
+        SetCost("coal", 3f);
+        SetCost("canister", 5f);
 
         SolverModel model = table.BuildSolverModel();
 
@@ -431,7 +428,7 @@ public partial class ProductionTableFuelTests {
     [Fact]
     public void SetFuelSetFuels_GivesTheFuelsToTheRowsOfTheSetInAllSheetsAndOnlyToThem() {
         (ProductionTable table, _) = CreatePage();
-        (ProductionTable otherTable, _) = CreatePage(Project.current);
+        (ProductionTable otherTable, _) = ProductionTableTestHelper.CreatePage(Project.current);
         ProjectPreferences preferences = Project.current.preferences;
         FuelSet bus = preferences.AddFuelSet([Goods("coal").target]);
         FuelSet sameFuels = preferences.AddFuelSet([Goods("coal").target]);
@@ -649,13 +646,10 @@ public partial class ProductionTableFuelTests {
         _ = AddSmelter(table, "coal", "canister");
         FuelSet set = project.preferences.AddFuelSet([Goods("canister").target, Goods("wood").target]);
         _ = AddSmelterWithFuelSet(table, set);
-        ErrorCollector collector = new();
-        using MemoryStream stream = new();
 
-        project.Save(stream);
-        Project loaded = Project.Read(stream.ToArray(), collector);
+        (Project loaded, ErrorSeverity severity) = project.SaveAndLoad();
 
-        Assert.Equal(ErrorSeverity.None, collector.severity);
+        Assert.Equal(ErrorSeverity.None, severity);
         RecipeRow[] rows = [.. ((ProductionTable)loaded.pages.Single().content).recipes];
         Assert.Equal([Goods("coal"), Goods("canister")], rows[0].fuels);
         FuelSet loadedSet = Assert.Single(loaded.preferences.fuelSets);
@@ -670,19 +664,11 @@ public partial class ProductionTableFuelTests {
     public void Load_FirstFuelsAreMissing_KeepsTheOtherFuelsAndTheBuildingCount(string[] missing, params string[] expected) {
         (ProductionTable table, _) = CreatePage();
         AddSmelter(table, "coal", "canister", "wood").fixedBuildings = 4;
-        ErrorCollector collector = new();
-        using MemoryStream stream = new();
 
-        Project.current.Save(stream);
-        string json = Encoding.UTF8.GetString(stream.ToArray());
+        (Project loaded, ErrorSeverity severity) = Project.current.SaveAndLoad(
+            json => missing.Aggregate(json, (text, fuel) => text.Replace("Item." + fuel, "Item.removed")));
 
-        foreach (string fuel in missing) {
-            json = json.Replace("Item." + fuel, "Item.removed");
-        }
-
-        Project loaded = Project.Read(Encoding.UTF8.GetBytes(json), collector);
-
-        Assert.Equal(ErrorSeverity.MinorDataLoss, collector.severity);
+        Assert.Equal(ErrorSeverity.MinorDataLoss, severity);
         RecipeRow row = ((ProductionTable)loaded.pages.Single().content).recipes.Single();
         Assert.Equal(expected.Select(Goods), row.fuels);
         Assert.Equal(4f, row.fixedBuildings);
@@ -722,7 +708,4 @@ public partial class ProductionTableFuelTests {
             Assert.Equal(expected[i].amount, fuels[i].Amount, precision: 4);
         }
     }
-
-    private static void AssertFlow(ProductionTable table, string goodsName, float amount)
-        => Assert.Equal(amount, table.flow.Single(f => f.goods.target.name == goodsName).amount, precision: 4);
 }

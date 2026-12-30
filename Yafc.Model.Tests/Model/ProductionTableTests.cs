@@ -1,10 +1,10 @@
 ﻿using System;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using Xunit;
 using Yafc.I18n;
+using static Yafc.Model.Tests.ProductionTableTestHelper;
 
 namespace Yafc.Model.Tests.Model;
 
@@ -53,13 +53,8 @@ public class ProductionTableTests {
     [Fact]
     public void UndoRemovingNestedRow_RestoresParentLinkRemovedBySolver() {
         Project project = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Model.ProductionTableContentTests.lua");
-        ProjectPage page = new(project, typeof(ProductionTable));
-        project.pages.Add(page);
-        ProductionTable table = (ProductionTable)page.content;
-        RecipeRow header = new(table);
-        header.subgroup = new ProductionTable(header);
-        table.recipes.Add(header);
-        ProductionTable nested = header.subgroup;
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
+        (_, ProductionTable nested) = AddNestedTable(table);
         nested.AddRecipe(Database.recipes.all.Single(r => r.name == "recipe").With(Quality.Normal), DataUtils.DeterministicComparer);
         RecipeRow row = Assert.Single(nested.recipes);
         page.SetActive(); // Only active pages are solved when they change.
@@ -95,10 +90,7 @@ public class ProductionTableTests {
         IObjectWithQuality<Goods> ashLink = ash.With(Quality.Normal);
         CostAnalysis.Instance.cost[dummy3] = 1f;
         CostAnalysis.Instance.cost[ash] = 1f;
-
-        ProjectPage page = new(project, typeof(ProductionTable));
-        project.pages.Add(page);
-        ProductionTable table = (ProductionTable)page.content;
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
 
         table.AddRecipe(producerRecipe.With(Quality.Normal), DataUtils.DeterministicComparer);
         table.AddRecipe(consumerRecipe.With(Quality.Normal), DataUtils.DeterministicComparer);
@@ -142,10 +134,7 @@ public class ProductionTableTests {
         Goods ash = Database.items.all.Single(g => g.name == "ash");
         CostAnalysis.Instance.cost[dummy3] = 1f;
         CostAnalysis.Instance.cost[ash] = 1f;
-
-        ProjectPage page = new(project, typeof(ProductionTable));
-        project.pages.Add(page);
-        ProductionTable table = (ProductionTable)page.content;
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
         table.AddRecipe(Database.recipes.all.Single(r => r.name == "recipe").With(Quality.Normal), DataUtils.DeterministicComparer);
         table.AddRecipe(Database.recipes.all.Single(r => r.name == "recipe2").With(Quality.Normal), DataUtils.DeterministicComparer);
         RecipeRow producer = table.recipes[0];
@@ -171,9 +160,7 @@ public class ProductionTableTests {
         Project project = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Model.ProductionTableContentTests.lua");
         ProductionTable source = (ProductionTable)new ProjectPage(project, typeof(ProductionTable)).content;
         ProductionTable target = (ProductionTable)new ProjectPage(project, typeof(ProductionTable)).content;
-        RecipeRow header = new(source);
-        header.subgroup = new ProductionTable(header);
-        source.recipes.Add(header);
+        (RecipeRow header, _) = AddNestedTable(source);
         Recipe recipe = Database.recipes.all.Single(r => r.name == "recipe");
         target.AddRecipe(recipe.With(Quality.Normal), DataUtils.DeterministicComparer);
         Assert.False(header.subgroup.ContainsAnywhere(recipe));
@@ -188,69 +175,48 @@ public class ProductionTableTests {
     [Fact]
     public void ProductionTableTest_CanSaveAndLoadWithRecipe() {
         Project project = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Model.ProductionTableContentTests.lua");
-
-        ProjectPage page = new(project, typeof(ProductionTable));
-        project.pages.Add(page);
-        ProductionTable table = (ProductionTable)page.content;
+        (ProductionTable table, _) = CreatePage(project);
         table.AddRecipe(Database.recipes.all.Single(r => r.name == "recipe").With(Quality.Normal), DataUtils.DeterministicComparer);
 
-        ErrorCollector collector = new();
-        using MemoryStream stream = new();
-        project.Save(stream);
-        Project newProject = Project.Read(stream.ToArray(), collector);
+        (Project newProject, ErrorSeverity severity) = project.SaveAndLoad();
 
-        Assert.Equal(ErrorSeverity.None, collector.severity);
+        Assert.Equal(ErrorSeverity.None, severity);
         Assert.Equal(project.pages.Select(s => s.guid), newProject.pages.Select(p => p.guid));
     }
 
     [Fact]
     public void ProductionTableTest_CanSaveAndLoadWithEmptySubtable() {
         Project project = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Model.ProductionTableContentTests.lua");
-
-        ProjectPage page = new(project, typeof(ProductionTable));
-        project.pages.Add(page);
-        ProductionTable table = (ProductionTable)page.content;
+        (ProductionTable table, _) = CreatePage(project);
         table.AddRecipe(Database.recipes.all.Single(r => r.name == "recipe").With(Quality.Normal), DataUtils.DeterministicComparer);
         RecipeRow row = table.GetAllRecipes().Single();
         row.subgroup = new ProductionTable(row);
 
-        ErrorCollector collector = new();
-        using MemoryStream stream = new();
-        project.Save(stream);
-        Project newProject = Project.Read(stream.ToArray(), collector);
+        (Project newProject, ErrorSeverity severity) = project.SaveAndLoad();
 
-        Assert.Equal(ErrorSeverity.None, collector.severity);
+        Assert.Equal(ErrorSeverity.None, severity);
         Assert.Equal(project.pages.Select(s => s.guid), newProject.pages.Select(p => p.guid));
     }
 
     [Fact]
     public void ProductionTableTest_CanSaveAndLoadWithNonemptySubtable() {
         Project project = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Model.ProductionTableContentTests.lua");
-
-        ProjectPage page = new(project, typeof(ProductionTable));
-        project.pages.Add(page);
-        ProductionTable table = (ProductionTable)page.content;
+        (ProductionTable table, _) = CreatePage(project);
         table.AddRecipe(Database.recipes.all.Single(r => r.name == "recipe").With(Quality.Normal), DataUtils.DeterministicComparer);
         RecipeRow row = table.GetAllRecipes().Single();
         row.subgroup = new ProductionTable(row);
         row.subgroup.AddRecipe(Database.recipes.all.Single(r => r.name == "recipe").With(Quality.Normal), DataUtils.DeterministicComparer);
 
-        ErrorCollector collector = new();
-        using MemoryStream stream = new();
-        project.Save(stream);
-        Project newProject = Project.Read(stream.ToArray(), collector);
+        (Project newProject, ErrorSeverity severity) = project.SaveAndLoad();
 
-        Assert.Equal(ErrorSeverity.None, collector.severity);
+        Assert.Equal(ErrorSeverity.None, severity);
         Assert.Equal(project.pages.Select(s => s.guid), newProject.pages.Select(p => p.guid));
     }
 
     [Fact]
     public void ProductionTableTest_CanSaveAndLoadWithLink() {
         Project project = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Model.ProductionTableContentTests.lua");
-
-        ProjectPage page = new(project, typeof(ProductionTable));
-        project.pages.Add(page);
-        ProductionTable table = (ProductionTable)page.content;
+        (ProductionTable table, _) = CreatePage(project);
         Recipe recipe = Database.recipes.all.Single(r => r.name == "recipe");
         table.AddRecipe(recipe.With(Quality.Normal), DataUtils.DeterministicComparer);
         table.links.Add(new ProductionLink(table, recipe.products[0].goods.With(Quality.Normal)) {
@@ -258,12 +224,9 @@ public class ProductionTableTests {
             algorithm = LinkAlgorithm.AllowOverProduction,
         });
 
-        ErrorCollector collector = new();
-        using MemoryStream stream = new();
-        project.Save(stream);
-        Project newProject = Project.Read(stream.ToArray(), collector);
+        (Project newProject, ErrorSeverity severity) = project.SaveAndLoad();
 
-        Assert.Equal(ErrorSeverity.None, collector.severity);
+        Assert.Equal(ErrorSeverity.None, severity);
         ProductionLink link = Assert.Single(((ProductionTable)newProject.pages.Single().content).links);
         Assert.Equal(recipe.products[0].goods, link.goods.target);
         Assert.Equal(2.5f, link.amount);
@@ -273,10 +236,7 @@ public class ProductionTableTests {
     [Fact]
     public void ProductionTableTest_CanLoadWithUnexpectedObject() {
         Project project = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Model.ProductionTableContentTests.lua");
-
-        ProjectPage page = new(project, typeof(ProductionTable));
-        project.pages.Add(page);
-        ProductionTable table = (ProductionTable)page.content;
+        (ProductionTable table, _) = CreatePage(project);
         table.AddRecipe(Database.recipes.all.Single(r => r.name == "recipe").With(Quality.Normal), DataUtils.DeterministicComparer);
         RecipeRow row = table.GetAllRecipes().Single();
         row.subgroup = new ProductionTable(row);
@@ -286,12 +246,9 @@ public class ProductionTableTests {
             .Single(f => f.FieldType == typeof(ModuleFillerParameters))
             .SetValue(row.subgroup, new ModuleFillerParameters(row.subgroup));
 
-        ErrorCollector collector = new();
-        using MemoryStream stream = new();
-        project.Save(stream);
-        Project newProject = Project.Read(stream.ToArray(), collector); // This reader is expected to skip the unexpected value with a MinorDataLoss warning.
+        (Project newProject, ErrorSeverity severity) = project.SaveAndLoad(); // This reader is expected to skip the unexpected value with a MinorDataLoss warning.
 
-        Assert.Equal(ErrorSeverity.MinorDataLoss, collector.severity);
+        Assert.Equal(ErrorSeverity.MinorDataLoss, severity);
         Assert.Equal(project.pages.Select(s => s.guid), newProject.pages.Select(p => p.guid));
     }
 
@@ -303,12 +260,9 @@ public class ProductionTableTests {
         ProjectPage page = new(project, contentType);
         project.pages.Add(page);
 
-        ErrorCollector collector = new();
-        using MemoryStream stream = new();
-        project.Save(stream);
-        Project newProject = Project.Read(stream.ToArray(), collector);
+        (Project newProject, ErrorSeverity severity) = project.SaveAndLoad();
 
-        Assert.Equal(ErrorSeverity.None, collector.severity);
+        Assert.Equal(ErrorSeverity.None, severity);
         Assert.Equal(project.pages.Select(s => s.guid), newProject.pages.Select(p => p.guid));
     }
 
@@ -318,21 +272,15 @@ public class ProductionTableTests {
     [Fact]
     public void ProductionTableTest_CanLoadWithNullRecipe() {
         Project project = LuaDependentTestHelper.GetProjectForLua("Yafc.Model.Tests.Model.ProductionTableContentTests.lua");
-
-        ProjectPage page = new(project, typeof(ProductionTable));
-        project.pages.Add(page);
-        ProductionTable table = (ProductionTable)page.content;
+        (ProductionTable table, _) = CreatePage(project);
         RecipeRow nullRecipe = new RecipeRow(table, null);
         table.recipes.Add(nullRecipe);
         nullRecipe.subgroup = new ProductionTable(nullRecipe);
         nullRecipe.subgroup.AddRecipe(Database.recipes.all.Single(r => r.name == "recipe").With(Quality.Normal), DataUtils.DeterministicComparer);
 
-        ErrorCollector collector = new();
-        using MemoryStream stream = new();
-        project.Save(stream);
-        Project newProject = Project.Read(stream.ToArray(), collector);
+        (Project newProject, ErrorSeverity severity) = project.SaveAndLoad();
 
-        Assert.Equal(ErrorSeverity.None, collector.severity);
+        Assert.Equal(ErrorSeverity.None, severity);
         Assert.Equal(project.pages.Select(s => s.guid), newProject.pages.Select(p => p.guid));
         Assert.Equal(((ProductionTable)project.pages[0].content).GetAllRecipes().Select(r => r.recipe),
             ((ProductionTable)newProject.pages[0].content).GetAllRecipes().Select(r => r.recipe));
