@@ -94,6 +94,8 @@ public class ProjectPage : ModelObject<Project> {
         try {
             string? error = await content.Solve(this);
             await owner.modelThreadSwitcher.SwitchToForeground();
+            modelError = error;
+
             return error;
         }
         finally {
@@ -104,7 +106,7 @@ public class ProjectPage : ModelObject<Project> {
     }
 
     public async Task RunSolveJob() {
-        modelError = await ExternalSolve();
+        _ = await ExternalSolve();
         contentChanged?.Invoke(false);
         await CheckSolve();
     }

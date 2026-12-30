@@ -19,6 +19,11 @@
 //         Changes to the code that do not affect the behavior of the program.
 
 ----------------------------------------------------------------------------------------------------------------------
+Version:
+Date:
+    Fixes:
+        - Fix pages that show an outdated error, or none, after the Legacy Summary solved them.
+----------------------------------------------------------------------------------------------------------------------
 Version: 2.22.0
 Date: 30 December 2026
     Features:

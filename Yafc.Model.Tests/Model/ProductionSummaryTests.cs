@@ -1,5 +1,6 @@
 ﻿using System.Threading.Tasks;
 using Xunit;
+using Yafc.I18n;
 using static Yafc.Model.Tests.ProductionTableTestHelper;
 
 namespace Yafc.Model.Tests.Model;
@@ -63,6 +64,26 @@ public class ProductionSummaryTests {
         await summary.page.SolvePage();
 
         AssertAsh(summary, 4 * 10 * AshPerBuilding, 3 * 10 * AshPerBuilding);
+    }
+
+    // Nothing uses the ash, so the link needs exactly the 4.5 ash per second that the page makes.
+    [Fact]
+    public async Task Solve_StoresTheErrorOfThePage() {
+        LegacySummary summary = CreateSummary();
+        ProductionTable table = summary.producer.owner;
+        ProjectPage page = (ProjectPage)table.owner;
+        ProductionLink ash = CreateLink(table, "ash", 10f);
+
+        await summary.page.SolvePage();
+
+        Assert.Equal(LSs.ProductionTableLeastImbalance.L(), page.modelError);
+
+        ash.RecordUndo().amount = 10 * AshPerBuilding;
+        summary.page.owner.undo.FlushPendingChanges();
+        summary.page.SetToRecalculate();
+        await summary.page.SolvePage();
+
+        Assert.Null(page.modelError);
     }
 
     private static void AssertAsh(LegacySummary summary, float entryAmount, float subgroupAmount) {
