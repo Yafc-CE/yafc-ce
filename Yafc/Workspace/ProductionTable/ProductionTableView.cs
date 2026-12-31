@@ -15,6 +15,8 @@ namespace Yafc;
 public partial class ProductionTableView : ProjectPageView<ProductionTable> {
     private readonly FlatHierarchy<RecipeRow, ProductionTable> flatHierarchyBuilder;
     private readonly RecipeRowFocusManager _focusManager = new();
+    // The rows that show all their fuels, not only the burned ones.
+    private readonly HashSet<RecipeRow> _rowsShowingAllFuels = [];
 
     // The size of the elements in the grids of goods.
     private const float ElementWidth = 3f;
@@ -29,6 +31,8 @@ public partial class ProductionTableView : ProjectPageView<ProductionTable> {
 
     public override void SetModel(ProjectPage? page) {
         _focusManager.Clear();
+        // Keep the rows of the other pages, but not those of a closed project.
+        _ = _rowsShowingAllFuels.RemoveWhere(r => r.GetRoot() != Project.current);
         base.SetModel(page);
     }
 
@@ -487,20 +491,23 @@ goodsHaveNoProduction:;
 
             if (recipe.fuel != Database.voidEnergy || recipe.entity == null || recipe.entity.target.energy.type != EntityEnergyType.Void) {
                 IReadOnlyList<RecipeRowIngredient> burnedFuels = recipe.BurnedFuelsInformation;
+                bool showAllFuels = view._rowsShowingAllFuels.Contains(recipe);
 
-                foreach ((IObjectWithQuality<Goods>? fuel, float fuelAmount, ProductionLink? fuelLink, _) in burnedFuels) {
+                // All fuels keep the order of the row, so that an icon does not move when the row starts or stops burning its fuel.
+                IEnumerable<RecipeRowIngredient> shownFuels = showAllFuels ? recipe.FuelsInformation : burnedFuels;
+
+                foreach ((IObjectWithQuality<Goods>? fuel, float fuelAmount, ProductionLink? fuelLink, _) in shownFuels) {
                     grid.Next();
                     view.BuildGoodsIcon(gui, fuel, fuelLink, fuelAmount, ProductDropdownType.Fuel, recipe, recipe.linkRoot, HintLocations.OnProducingRecipes);
                 }
 
-                // The other fuels are in the fuel menu.
                 RecipeRowIngredient[] otherFuels = [.. recipe.FuelsInformation.Where(f => !burnedFuels.Any(b => b.Goods == f.Goods))];
 
                 if (otherFuels.Length > 0) {
                     // As high as the last fuel with its amount.
                     float height = gui.lastRect.Height;
                     grid.Next();
-                    view.BuildOtherFuelsButton(gui, recipe, burnedFuels[0], otherFuels, height);
+                    view.BuildOtherFuelsButton(gui, recipe, otherFuels, showAllFuels, height);
                 }
             }
             else if (recipe.recipe == Database.electricityGeneration && recipe.entity.target.factorioType is "solar-panel" or "lightning-attractor") {

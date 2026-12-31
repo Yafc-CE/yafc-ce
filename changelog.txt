@@ -21,6 +21,8 @@
 ----------------------------------------------------------------------------------------------------------------------
 Version:
 Date:
+    Features:
+        - Add the ability to show the fuels that a recipe with several fuels does not burn now, with the "+N" button next to the burned ones. For example, this lets you add production recipes and links for them.
     Bugfixes:
         - Fix fuels of disabled recipes that could look and act as not linked, for example after opening the project or in a recipe with several fuels.
 ----------------------------------------------------------------------------------------------------------------------
