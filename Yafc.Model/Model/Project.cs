@@ -22,6 +22,7 @@ public partial class Project : ModelObject {
     public List<ProjectModuleTemplate> sharedModuleTemplates { get; } = [];
     public string? yafcVersion { get; set; }
     public List<ProjectPage> pages { get; } = [];
+    public List<PageGroup> pageGroups { get; } = [];
     public List<Guid> displayPages { get; } = [];
     private readonly Dictionary<Guid, ProjectPage> pagesByGuid = [];
     public int hiddenPages { get; private set; }
@@ -89,9 +90,7 @@ public partial class Project : ModelObject {
         UpdatePageMapping();
         base.ThisChanged(visualOnly);
 
-        foreach (var page in pages) {
-            page.SetToRecalculate();
-        }
+        SetToRecalculate(pages);
 
         metaInfoChanged?.Invoke();
     }
@@ -229,9 +228,12 @@ public partial class Project : ModelObject {
     internal static string GenerateAutosavePath(string filename, int saveIndex)
         => $"{Path.Combine(Path.GetDirectoryName(filename) ?? "", Path.GetFileNameWithoutExtension(filename))}-autosave-{saveIndex}.yafc";
 
-    public void RecalculateDisplayPages() {
-        foreach (var page in displayPages) {
-            FindPage(page)?.SetToRecalculate();
+    public void RecalculateDisplayPages() => SetToRecalculate(displayPages.Select(FindPage).WhereNotNull());
+
+    /// <summary>Makes <paramref name="pages"/> stale. The pages of a group share their solve state, so an active group is solved once.</summary>
+    private static void SetToRecalculate(IEnumerable<ProjectPage> pages) {
+        foreach (SolveState solveState in pages.Select(p => p.solveState).Distinct()) {
+            solveState.SetToRecalculate();
         }
     }
 
@@ -259,7 +261,29 @@ public partial class Project : ModelObject {
         _ = this.RecordUndo();
         _ = pages.Remove(page);
         _ = displayPages.Remove(page.guid);
+        RemoveEmptyGroups();
     }
+
+    /// <summary>
+    /// Moves a production page of this project to <paramref name="group"/>, which is added to the project if it is new, or out of its group if
+    /// <paramref name="group"/> is <see langword="null"/>. A group that has no pages left is removed.
+    /// </summary>
+    public void SetPageGroup(ProjectPage page, PageGroup? group) {
+        if (page.content is not ProductionTable) {
+            throw new ArgumentException("Only production pages can be in a group.", nameof(page));
+        }
+
+        _ = this.RecordUndo();
+        page.RecordUndo().groupGuid = group?.guid;
+
+        if (group != null && !pageGroups.Contains(group)) {
+            pageGroups.Add(group);
+        }
+
+        RemoveEmptyGroups();
+    }
+
+    private void RemoveEmptyGroups() => pageGroups.RemoveAll(g => !g.pages.Any());
 
     /// <summary>
     /// Get the page that is visually next (i.e. to the right of the current selected page on the tab bar)

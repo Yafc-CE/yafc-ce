@@ -2,6 +2,7 @@
 using System.Linq;
 using System.Threading.Tasks;
 using Xunit;
+using static Yafc.Model.Tests.ProductionTableTestHelper;
 
 namespace Yafc.Model.Tests.Model;
 
@@ -10,10 +11,7 @@ public class RecipeParametersTests {
     [Fact]
     public async Task FluidBoilingRecipes_HaveCorrectConsumption() {
         Project project = LuaDependentTestHelper.GetProjectForLua();
-
-        ProjectPage page = new(project, typeof(ProductionTable));
-        project.pages.Add(page);
-        ProductionTable table = (ProductionTable)page.content;
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
         table.AddRecipe(Database.recipes.all.Single(r => r.name == "boiler.boiler.steam").With(Quality.Normal), DataUtils.DeterministicComparer);
         table.AddRecipe(Database.recipes.all.Single(r => r.name == "boiler.heat-exchanger.steam").With(Quality.Normal), DataUtils.DeterministicComparer);
 
@@ -23,7 +21,7 @@ public class RecipeParametersTests {
         RecipeRow heatExchanger = table.recipes[1];
         boiler.fixedBuildings = 1;
         heatExchanger.fixedBuildings = 1;
-        await table.Solve((ProjectPage)table.owner); // Initial Solve to set RecipeRow.Ingredients
+        await table.Solve(page); // Initial Solve to set RecipeRow.Ingredients
 
         for (int i = 0; i < 3; i++) {
             if (i != 0) {
@@ -33,7 +31,7 @@ public class RecipeParametersTests {
             boiler.ChangeVariant(boiler.Ingredients.Single().Goods.target, water[i]);
             heatExchanger.ChangeVariant(boiler.Ingredients.Single().Goods.target, water[i]);
 
-            await table.Solve((ProjectPage)table.owner);
+            await table.Solve(page);
 
             // boil 60, 78.26, 120 water per second from 15, 50, 90° to 165°
             float expectedBoilerAmount = 1800 / .2f / (165 - water[i].temperature);

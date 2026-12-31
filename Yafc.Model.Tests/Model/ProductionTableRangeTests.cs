@@ -1,10 +1,11 @@
 ﻿using System;
 using System.Collections.Concurrent;
-using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Xunit;
+using static Yafc.Model.Tests.ProductionTableTestHelper;
 
 namespace Yafc.Model.Tests.Model;
 
@@ -18,10 +19,9 @@ public class ProductionTableRangeTests {
     private static (Project project, ProjectPage page, ProductionTable table) CreateEmptySheet() {
         Project project = LuaDependentTestHelper.GetProjectForLua();
         RangeAnalysis.debounce = TimeSpan.Zero;
-        ProjectPage page = new(project, typeof(ProductionTable));
-        project.pages.Add(page);
+        (ProductionTable table, ProjectPage page) = CreatePage(project);
 
-        return (project, page, (ProductionTable)page.content);
+        return (project, page, table);
     }
 
     /// <summary>
@@ -35,15 +35,7 @@ public class ProductionTableRangeTests {
             table.AddRecipe(Database.recipes.all.Single(r => r.name == recipe).With(Quality.Normal), DataUtils.DeterministicComparer);
         }
 
-        ProductionLink createLink(string name, float amount) {
-            Assert.True(table.CreateLink(Database.items.all.Single(i => i.name == name).With(Quality.Normal)));
-            ProductionLink link = table.links[^1];
-            link.amount = amount;
-
-            return link;
-        }
-
-        ProductionLink a = createLink("a", 1), b = createLink("b", 1), waste = createLink("waste", 0);
+        ProductionLink a = CreateLink(table, "a", 1), b = CreateLink(table, "b", 1), waste = CreateLink(table, "waste");
         table.rangeAnalysisEnabled = true;
 
         return new Sheet(project, page, table, a, b, waste);
@@ -206,10 +198,8 @@ public class ProductionTableRangeTests {
         Quality uncommon = Database.qualities.all.Single(q => q.name == "uncommon");
         table.AddRecipe(Database.recipes.all.Single(r => r.name == "make-pack").With(uncommon), DataUtils.DeterministicComparer);
         table.AddRecipe(Database.recipes.all.Single(r => r.name == "make-a").With(Quality.Normal), DataUtils.DeterministicComparer);
-        Assert.True(table.CreateLink(Database.items.all.Single(i => i.name == "pack").With(Quality.Normal)));
-        Assert.True(table.CreateLink(Database.items.all.Single(i => i.name == "a").With(Quality.Normal)));
-        ProductionLink a = table.links[^1];
-        a.amount = 1;
+        _ = CreateLink(table, "pack");
+        ProductionLink a = CreateLink(table, "a", 1);
         table.rangeAnalysisEnabled = true;
         _ = await table.Solve(page);
         await table.rangeAnalysis!.task; // Its result must not replace the scenario below.
@@ -446,6 +436,30 @@ public class ProductionTableRangeTests {
     }
 
     [Fact]
+    public async Task ShowScenario_SolvesTheActivePageAgain() {
+        Sheet sheet = CreateSheet();
+        _ = await SolveAndAnalyse(sheet);
+        sheet.page.SetActive();
+        List<bool> changes = [];
+        sheet.page.contentChanged += changes.Add;
+
+        sheet.table.ShowChestAlone(sheet.a);
+
+        Assert.Contains(false, changes); // A solve reports a change that is not only visual.
+    }
+
+    [Fact]
+    public async Task Analysis_ReportsItsResultToThePage() {
+        Sheet sheet = CreateSheet();
+        List<bool> changes = [];
+        sheet.page.contentChanged += changes.Add;
+
+        _ = await SolveAndAnalyse(sheet);
+
+        Assert.Contains(true, changes); // The banner is drawn again with the result.
+    }
+
+    [Fact]
     public async Task Edit_DoesNotSwitchTheView() {
         Sheet sheet = CreateSheet();
         ChestScenario known = await AnalyseAndShowWitness(sheet);
@@ -550,6 +564,19 @@ public class ProductionTableRangeTests {
     }
 
     [Fact]
+    public async Task JoiningAGroup_StopsTheAnalysisAndTheScenario() {
+        Sheet sheet = CreateSheet();
+        _ = await AnalyseAndShowWitness(sheet);
+
+        _ = CreatePageGroup(sheet.page);
+        await sheet.page.SolvePage();
+
+        Assert.Null(sheet.table.scenario);
+        Assert.Empty(sheet.table.scenarioHistory);
+        Assert.Equal(RangeAnalysisStatus.Waiting, sheet.table.rangeAnalysis!.result.status);
+    }
+
+    [Fact]
     public async Task GeneralCase_ModelOfTheSheetAgreesWithBruteForce() {
         // A minimum above 0, a desired ingredient (a constant row) and a constant link in a nested table.
         Sheet sheet = CreateSheet();
@@ -584,12 +611,9 @@ public class ProductionTableRangeTests {
         Sheet sheet = CreateSheet();
         sheet.b.amountMin = 0.25f;
 
-        ErrorCollector collector = new();
-        using MemoryStream stream = new();
-        sheet.project.Save(stream);
-        Project loaded = Project.Read(stream.ToArray(), collector);
+        (Project loaded, ErrorSeverity severity) = sheet.project.SaveAndLoad();
 
-        Assert.Equal(ErrorSeverity.None, collector.severity);
+        Assert.Equal(ErrorSeverity.None, severity);
         ProductionTable table = (ProductionTable)loaded.pages.Single().content;
         Assert.False(table.rangeAnalysisEnabled);
         Assert.Equal(0.25f, table.links.Single(l => l.goods == sheet.b.goods).amountMin);

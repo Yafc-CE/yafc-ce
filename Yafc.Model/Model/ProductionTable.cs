@@ -56,10 +56,11 @@ public sealed partial class ProductionTable : ProjectPageContents, IComparer<Pro
     /// product of the root table is an output chest that may be full (its amount is <see cref="ProductionLink.rangeMin"/>) or requesting (its
     /// <see cref="ProductionLink.amount"/>), fixed building counts are ignored, and <see cref="rangeAnalysis"/> looks for combinations of full
     /// chests that the sheet cannot balance. It is not saved and not recorded in the undo history.
+    /// The mode is always off while the page is in a <see cref="PageGroup"/>, but the page keeps the value for when it leaves the group.
     /// </summary>
     [SkipSerialization]
     public bool rangeAnalysisEnabled {
-        get;
+        get => field && owner is not ProjectPage { group: not null };
         set {
             if (field != value) {
                 field = value;
@@ -614,7 +615,7 @@ match:
             }
             else {
                 _ = flowDict.TryGetValue(link.goods, out flowParams);
-                if (Math.Abs(flowParams.prod - flowParams.cons) > 1e-8f && link.owner.owner is RecipeRow recipe && recipe.owner.FindLink(link.goods, out var parent)) {
+                if (Math.Abs(flowParams.prod - flowParams.cons) > 1e-8f && FindParentLink(link.goods, out IProductionLink? parent)) {
                     parent.flags |= ProductionLink.Flags.ChildNotMatched | ProductionLink.Flags.LinkNotMatched;
                 }
             }
@@ -671,36 +672,59 @@ match:
         List<ISolverRow> allRecipes = [];
         List<IProductionLink> allLinks = [];
         Setup(allRecipes, allLinks, []);
-        SolverModel model = new(allRecipes, allLinks);
+        UpdateScenarios();
+        SolverModel model = CreateSolverModel(allRecipes, allLinks, rangeAnalysisEnabled);
 
+        foreach (ProductionLink link in links.Where(IsChest)) {
+            model.chests.Add(new SolverModel.Chest(((IProductionLink)link).solverIndex, link.rangeMin, link.amount, link));
+        }
+
+        return model;
+    }
+
+    /// <summary>
+    /// Updates the shown and the viewed scenarios after an edit, or forgets them if the range analysis mode is off.
+    /// </summary>
+    private void UpdateScenarios() {
         if (!rangeAnalysisEnabled) {
             scenario = null;
             history.Clear();
+
+            return;
         }
-        else {
-            // An edit never switches the view: after an edit of the chests, the shown and the viewed scenarios keep their full chests,
-            // with the new amounts.
-            if (scenario != null) {
-                scenario = WithCurrentChests(scenario);
-            }
 
-            List<ChestScenario> viewed = [];
-
-            foreach (ChestScenario old in history) {
-                if (WithCurrentChests(old) is ChestScenario current && !viewed.Exists(current.SameState)) {
-                    viewed.Add(current.SameState(scenario) ? scenario! : current); // null-forgiving: SameState(null) is false.
-                }
-            }
-
-            history.Clear();
-            history.AddRange(viewed);
+        // An edit never switches the view: after an edit of the chests, the shown and the viewed scenarios keep their full chests,
+        // with the new amounts.
+        if (scenario != null) {
+            scenario = WithCurrentChests(scenario);
         }
+
+        List<ChestScenario> viewed = [];
+
+        foreach (ChestScenario old in history) {
+            if (WithCurrentChests(old) is ChestScenario current && !viewed.Exists(current.SameState)) {
+                viewed.Add(current.SameState(scenario) ? scenario! : current); // null-forgiving: SameState(null) is false.
+            }
+        }
+
+        history.Clear();
+        history.AddRange(viewed);
+    }
+
+    /// <summary>
+    /// Creates the <see cref="SolverModel"/> of the recipes and links that <see cref="Setup"/> collected, and updates the links with the
+    /// recipes that use them. A link without production or without consumption does not constrain the solution, and is removed if nothing
+    /// refers to it anymore.
+    /// </summary>
+    /// <param name="ignoreFixedBuildings">If <see langword="true"/>, the fixed building counts do not fix the rates of the recipes.</param>
+    private static SolverModel CreateSolverModel(List<ISolverRow> allRecipes, List<IProductionLink> allLinks, bool ignoreFixedBuildings) {
+        SolverModel model = new(allRecipes, allLinks);
 
         for (int i = 0; i < allRecipes.Count; i++) {
             var recipe = allRecipes[i];
             model.columnNames[i] = recipe.SolverName;
 
-            if (recipe.fixedBuildings > 0f && !rangeAnalysisEnabled) {
+            if (recipe.fixedBuildings > 0f && !ignoreFixedBuildings) {
                 model.fixedRecipesPerSecond[i] = (double)recipe.fixedBuildings / recipe.parameters.recipeTime;
             }
         }
@@ -709,16 +733,12 @@ match:
             var link = allLinks[i];
             // In a scenario, a full chest has its minimum amount. Its link keeps the flags of the nominal amount, so it stays a constraint even
             // when the minimum is 0, and it is not removed below.
-            float amount = ShownAmount(link);
+            float amount = link.owner?.ShownAmount(link) ?? link.amount;
             model.rowMin[i] = link.algorithm == LinkAlgorithm.AllowOverConsumption ? double.NegativeInfinity : amount;
             model.rowMax[i] = link.algorithm == LinkAlgorithm.AllowOverProduction ? double.PositiveInfinity : amount;
             model.rowNames[i] = link.goods.QualityName() + "_recipe";
             link.solverIndex = i;
             link.flags = link.amount > 0 ? ProductionLink.Flags.HasConsumption : link.amount < 0 ? ProductionLink.Flags.HasProduction : 0;
-        }
-
-        foreach (ProductionLink link in links.Where(IsChest)) {
-            model.chests.Add(new SolverModel.Chest(((IProductionLink)link).solverIndex, link.rangeMin, link.amount, link));
         }
 
         for (int i = 0; i < allRecipes.Count; i++) {
@@ -744,7 +764,7 @@ match:
                     AddLinkCoefficient(model, link, i, recipe, -ingredient.Amount);
                 }
 
-                links.ingredients[ingredient.LinkIndex] = link as ProductionLink;
+                links.ingredients[ingredient.LinkIndex] = link;
             }
 
             links.fuel = null;
@@ -753,7 +773,7 @@ match:
                 float fuelAmount = recipe.parameters.fuelUsagePerSecondPerRecipe;
 
                 if (recipe.FindLink(recipe.fuel, out var link)) {
-                    links.fuel = link as ProductionLink;
+                    links.fuel = link;
                     link.flags |= ProductionLink.Flags.HasConsumption;
                     AddLinkCoefficient(model, link, i, recipe, -fuelAmount);
                 }
@@ -774,9 +794,12 @@ match:
             link.notMatchedFlow = 0f;
 
             if (!link.flags.HasFlags(ProductionLink.Flags.HasProductionAndConsumption)) {
-                if (!link.flags.HasFlagAny(ProductionLink.Flags.HasProductionAndConsumption) && !link.owner.HasDisabledRecipeReferencing(link.goods)) {
-                    _ = link.owner.RecordUndo(true).links.Remove((link as ProductionLink)!); // null-forgiving: removing null from a non-null collection is a no-op.
-                    link.owner.RebuildLinkMap();
+                // A link of a group is not saved, so there is nothing to remove.
+                if (link.owner is ProductionTable owner && !link.flags.HasFlagAny(ProductionLink.Flags.HasProductionAndConsumption)
+                    && !owner.HasDisabledRecipeReferencing(link.goods)) {
+
+                    _ = owner.RecordUndo(true).links.Remove((link as ProductionLink)!); // null-forgiving: removing null from a non-null collection is a no-op.
+                    owner.RebuildLinkMap();
                 }
 
                 link.flags |= ProductionLink.Flags.LinkNotMatched;
@@ -877,16 +900,29 @@ match:
         // Everything below updates the model, so it runs on the foreground thread, whether or not the solver needed the infeasibility diagnostics.
         await page.owner.modelThreadSwitcher.SwitchToForeground();
 
+        // The page joined a group during this solve, and the group solves it now.
+        if (page.group != null) {
+            return page.modelError;
+        }
+
+        return ApplySolution(model, solution, builtScenario, out string? error) ? FinishSolve(error) : error;
+    }
+
+    /// <summary>
+    /// Updates the recipes and links of <paramref name="model"/> with its <paramref name="solution"/>.
+    /// </summary>
+    /// <param name="builtScenario">The scenario that the model was built for, if any.</param>
+    /// <param name="error">The error to report for every page of the model, or <see langword="null"/>.</param>
+    /// <returns><see langword="false"/> if there is no solution, so nothing was updated.</returns>
+    internal static bool ApplySolution(SolverModel model, SolverModel.Solution solution, ChestScenario? builtScenario, out string? error) {
         if (!solution.hasSolution) {
-            if (solution.status == Solver.ResultStatus.INFEASIBLE) {
-                return LSs.ProductionTableNoSolutionAndNoDeadlocks;
-            }
+            error = solution.status switch {
+                Solver.ResultStatus.INFEASIBLE => LSs.ProductionTableNoSolutionAndNoDeadlocks,
+                Solver.ResultStatus.ABNORMAL => LSs.ProductionTableNumericalErrors,
+                _ => LSs.ProductionTableUnexpectedError.L(solution.status),
+            };
 
-            if (solution.status == Solver.ResultStatus.ABNORMAL) {
-                return LSs.ProductionTableNumericalErrors;
-            }
-
-            return LSs.ProductionTableUnexpectedError.L(solution.status);
+            return false;
         }
 
         if (solution.diagnosticsRan) {
@@ -911,17 +947,23 @@ match:
             model.recipes[i].recipesPerSecond = solution.recipesPerSecond[i];
         }
 
+        // If the solve ignored the recipe costs, every result is unreliable.
+        error = !solution.diagnosticsRan ? null : solution.costsIgnored ? LSs.ProductionTableCostsIgnored : LSs.ProductionTableLeastImbalance;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Updates this root table after <see cref="ApplySolution"/> updated its recipes and links, and returns the error to report for its page.
+    /// </summary>
+    /// <param name="modelError">The error that <see cref="ApplySolution"/> returned.</param>
+    internal string? FinishSolve(string? modelError) {
         bool builtCountExceeded = CheckBuiltCountExceeded();
 
         CalculateFlow(null);
 
-        if (solution.diagnosticsRan) {
-            // A model without an exact solution matters more than the built buildings. If the solve also ignored the costs, every result
-            // is unreliable.
-            return solution.costsIgnored ? LSs.ProductionTableCostsIgnored : LSs.ProductionTableLeastImbalance;
-        }
-
-        return builtCountExceeded ? LSs.ProductionTableRequiresMoreBuildings : null;
+        // A model without an exact solution matters more than the built buildings.
+        return modelError ?? (builtCountExceeded ? LSs.ProductionTableRequiresMoreBuildings : null);
     }
 
     /// <summary>
@@ -975,7 +1017,7 @@ match:
             }
 
             link.flags |= ProductionLink.Flags.LinkNotMatched | ProductionLink.Flags.LinkRecursiveNotMatched;
-            RecipeRow? ownerRecipe = link.owner.owner as RecipeRow;
+            RecipeRow? ownerRecipe = link.owner?.owner as RecipeRow;
 
             while (ownerRecipe != null) {
                 if (link.notMatchedFlow > 0f) {
@@ -1106,25 +1148,31 @@ match:
         return (sources, [.. splits.Distinct()]);
     }
 
+    /// <summary>
+    /// Finds the link of <paramref name="goods"/> that the recipes of this table use: the link of this table, or of the closest table that contains
+    /// it, or of the group of the page.
+    /// </summary>
     public bool FindLink(IObjectWithQuality<Goods> goods, [MaybeNullWhen(false)] out IProductionLink link) {
         if (goods == null) {
             link = null;
             return false;
         }
 
-        var searchFrom = this;
+        return linkMap.TryGetValue(goods, out link) || FindParentLink(goods, out link);
+    }
 
-        while (true) {
-            if (searchFrom.linkMap.TryGetValue(goods, out link)) {
-                return true;
-            }
-
-            if (searchFrom.owner is RecipeRow row) {
-                searchFrom = row.owner;
-            }
-            else {
+    /// <summary>
+    /// Finds the link of <paramref name="goods"/> outside this table: the link of the closest table that contains it, or of the group of the page.
+    /// </summary>
+    private bool FindParentLink(IObjectWithQuality<Goods> goods, [MaybeNullWhen(false)] out IProductionLink link) {
+        switch (owner) {
+            case RecipeRow row:
+                return row.owner.FindLink(goods, out link);
+            case ProjectPage { group: PageGroup group }:
+                return group.FindLink(goods, out link);
+            default:
+                link = null;
                 return false;
-            }
         }
     }
 

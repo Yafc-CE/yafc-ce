@@ -213,11 +213,13 @@ public class ModuleTemplateBuilder {
     public ModuleTemplate Build(ModelObject owner) => ModuleTemplate.Build(owner, this);
 }
 
-// Stores collection on ProductionLink recipe was linked to the previous computation
+/// <summary>
+/// The links that the ingredients, the products and the fuel of a row used in the previous computation.
+/// </summary>
 internal class RecipeLinks {
-    public required ProductionLink?[] ingredients;
+    public required IProductionLink?[] ingredients;
     public ProductionQualityLink products = new();
-    public ProductionLink? fuel;
+    public IProductionLink? fuel;
 }
 
 /// <summary>
@@ -292,7 +294,7 @@ public interface ISolverRow {
     internal RecipeParameters parameters { get; }
     internal double recipesPerSecond { set; }
     /// <summary>
-    /// Storage for the <see cref="ProductionLink"/>s that affect each of this row's ingredients and products (including fuel)
+    /// Storage for the <see cref="IProductionLink"/>s that affect each of this row's ingredients and products (including fuel)
     /// </summary>
     internal RecipeLinks links { get; }
 
@@ -635,7 +637,7 @@ public sealed partial class RecipeRow : ModelObject<ProductionTable>, IGroupedEl
         this.recipe = recipe;
 
         links = new RecipeLinks {
-            ingredients = recipe is null ? [] : new ProductionLink[recipe.target.ingredients.Length],
+            ingredients = recipe is null ? [] : new IProductionLink[recipe.target.ingredients.Length],
         };
     }
 
@@ -884,7 +886,7 @@ public enum LinkAlgorithm {
 }
 
 /// <summary>
-/// Represents an object that can be treated by the solver as one link from a production table.
+/// Represents an object that can be treated by the solver as one link from a production table or a <see cref="PageGroup"/>.
 /// An <see cref="IProductionLink"/> may or may not be visible to the user, and may or may not be saved in the project file.
 /// </summary>
 public interface IProductionLink {
@@ -898,12 +900,16 @@ public interface IProductionLink {
     /// </summary>
     internal HashSet<ISolverRow> capturedRecipes { get; }
     internal float notMatchedFlow { get; set; }
-    ProductionTable owner { get; }
+    /// <summary>
+    /// The table that owns this link, or <see langword="null"/> for a <see cref="GroupLink"/>, which links the pages of a <see cref="PageGroup"/>.
+    /// </summary>
+    ProductionTable? owner { get; }
     IEnumerable<string> LinkWarnings { get; }
     internal float linkFlow { set; }
 
     /// <summary>
-    /// The link that should be displayed when the user requests a link summary; <see langword="null"/> for a link that the user does not see.
+    /// The link that should be displayed when the user requests a link summary; <see langword="null"/> for a <see cref="GroupLink"/> and for
+    /// a link that the user does not see.
     /// </summary>
     ProductionLink? DisplayLink { get; }
 }
@@ -928,7 +934,8 @@ public class ProductionLink(ProductionTable group, IObjectWithQuality<Goods> goo
         HasConsumption = 1 << 2,
         HasProduction = 1 << 3,
         /// <summary>
-        /// The links of a nested table have unmatched production/consumption. These unmatched products are not captured by this link.
+        /// The links of a nested table, or of a page if this is a link of its group, have unmatched production/consumption. These unmatched products are
+        /// not captured by this link.
         /// </summary>
         /// <remarks> This info was taken from ProductionTableView#dropDownContent.</remarks>
         ChildNotMatched = 1 << 4,
@@ -980,22 +987,26 @@ public class ProductionLink(ProductionTable group, IObjectWithQuality<Goods> goo
                 yield return LSs.LinkWarningNoConsumption;
             }
 
-            if (flags.HasFlags(Flags.ChildNotMatched)) {
-                yield return LSs.LinkWarningUnmatchedNestedLink;
+            foreach (string warning in NotMatchedWarnings(flags, notMatchedFlow)) {
+                yield return warning;
             }
 
             if (!flags.HasFlags(Flags.HasProductionAndConsumption) && owner.owner is RecipeRow recipeRow && recipeRow.FindLink(goods, out _)) {
                 yield return LSs.LinkMessageRemoveToLinkWithParent;
             }
+        }
+    }
 
-            if (flags.HasFlags(Flags.LinkRecursiveNotMatched)) {
-                if (notMatchedFlow <= 0f) {
-                    yield return LSs.LinkWarningNegativeFeedback;
-                }
-                else {
-                    yield return LSs.LinkWarningNeedsOverproduction;
-                }
-            }
+    /// <summary>
+    /// Returns the warnings of a link that is not matched, because of a nested link or because the solver could not balance it.
+    /// </summary>
+    internal static IEnumerable<string> NotMatchedWarnings(Flags flags, float notMatchedFlow) {
+        if (flags.HasFlags(Flags.ChildNotMatched)) {
+            yield return LSs.LinkWarningUnmatchedNestedLink;
+        }
+
+        if (flags.HasFlags(Flags.LinkRecursiveNotMatched)) {
+            yield return notMatchedFlow <= 0f ? LSs.LinkWarningNegativeFeedback : LSs.LinkWarningNeedsOverproduction;
         }
     }
 
@@ -1022,13 +1033,13 @@ public sealed record SelectedSurface {
 /// <summary>
 /// An ingredient for a recipe row, as reported to the UI.
 /// </summary>
-public record RecipeRowIngredient(IObjectWithQuality<Goods>? Goods, float Amount, ProductionLink? Link, Goods[]? Variants) {
+public record RecipeRowIngredient(IObjectWithQuality<Goods>? Goods, float Amount, IProductionLink? Link, Goods[]? Variants) {
     /// <summary>
     /// Convert from a <see cref="SolverIngredient"/> (the form initially generated when reporting ingredients) to a
     /// <see cref="RecipeRowIngredient"/>.
     /// </summary>
     internal static RecipeRowIngredient FromSolver(SolverIngredient value)
-        => new(value.Goods, value.Amount, value.Link as ProductionLink, value.Variants);
+        => new(value.Goods, value.Amount, value.Link, value.Variants);
 }
 
 /// <summary>

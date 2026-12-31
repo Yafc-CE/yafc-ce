@@ -53,7 +53,6 @@ public class ProductionSummaryEntry(ProductionSummaryGroup owner) : ModelObject<
     public ProductionSummaryGroup? subgroup { get; set; }
     public bool visible { get; private set; } = true;
     [SkipSerialization] public Dictionary<IObjectWithQuality<Goods>, float> flow { get; } = [];
-    private bool needRefreshFlow = true;
 
     /// <summary>True when this entry represents a folder/subgroup rather than a project page.</summary>
     [MemberNotNullWhen(true, nameof(subgroup))]
@@ -71,21 +70,18 @@ public class ProductionSummaryEntry(ProductionSummaryGroup owner) : ModelObject<
         }
     }
 
-    public bool CollectSolvingTasks(List<Task> listToFill) {
+    public void CollectSolvingTasks(List<Task> listToFill) {
         var solutionTask = SolveIfNecessary();
 
         if (solutionTask != null) {
             listToFill.Add(solutionTask);
-            needRefreshFlow = true;
         }
 
         if (subgroup != null) {
             foreach (var element in subgroup.elements) {
-                needRefreshFlow |= element.CollectSolvingTasks(listToFill);
+                element.CollectSolvingTasks(listToFill);
             }
         }
-
-        return needRefreshFlow;
     }
 
     public Task? SolveIfNecessary() {
@@ -105,11 +101,6 @@ public class ProductionSummaryEntry(ProductionSummaryGroup owner) : ModelObject<
     public float GetAmount(IObjectWithQuality<Goods> goods) => flow.TryGetValue(goods, out float amount) ? amount : 0;
 
     public void RefreshFlow() {
-        if (!needRefreshFlow) {
-            return;
-        }
-
-        needRefreshFlow = false;
         flow.Clear();
 
         if (subgroup != null) {
@@ -144,7 +135,6 @@ public class ProductionSummaryEntry(ProductionSummaryGroup owner) : ModelObject<
 
     public void SetMultiplier(float newMultiplier) {
         _ = this.RecordUndo();
-        needRefreshFlow = true;
         multiplier = newMultiplier;
     }
 }
@@ -173,7 +163,7 @@ public class ProductionSummary : ProjectPageContents, IComparer<(IObjectWithQual
         List<Task> taskList = [];
 
         foreach (var element in group.elements) {
-            _ = element.CollectSolvingTasks(taskList);
+            element.CollectSolvingTasks(taskList);
         }
 
         if (taskList.Count > 0) {

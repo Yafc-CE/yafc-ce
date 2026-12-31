@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Xunit;
 using Yafc.Blueprints;
 using Yafc.I18n;
+using static Yafc.Model.Tests.ProductionTableTestHelper;
 
 namespace Yafc.Model.Tests.Model;
 
@@ -132,7 +133,7 @@ public partial class ProductionTableFuelTests {
     [Fact]
     public async Task Solve_RecipeThatBurnsMoreOfItsProductThanItMakes_MarksTheDeadlockCandidate() {
         (ProductionTable table, ProjectPage page) = CreatePage();
-        CostAnalysis.Instance.cost[Goods("coal").target] = 1;
+        SetCost("coal", 1f);
         RecipeRow row = AddRow(table, "dig-coal", "coal");
         ProductionLink coal = CreateLink(table, "coal", 1f);
 
@@ -205,14 +206,7 @@ public partial class ProductionTableFuelTests {
         Assert.False(row.warningFlags.HasFlag(WarningFlags.FuelWithTemperatureNotLinked));
     }
 
-    private static (ProductionTable table, ProjectPage page) CreatePage() => CreatePage(LuaDependentTestHelper.GetProjectForLua());
-
-    private static (ProductionTable table, ProjectPage page) CreatePage(Project project) {
-        ProjectPage page = new(project, typeof(ProductionTable));
-        project.pages.Add(page);
-
-        return ((ProductionTable)page.content, page);
-    }
+    private static (ProductionTable table, ProjectPage page) CreatePage() => ProductionTableTestHelper.CreatePage(LuaDependentTestHelper.GetProjectForLua());
 
     /// <param name="fuel">The fuel of the row, or <see langword="null"/> to keep the fuel that the table selected.</param>
     private static RecipeRow AddRow(ProductionTable table, string recipe, string fuel, string crafter = "assembling-machine-f1") {
@@ -233,23 +227,7 @@ public partial class ProductionTableFuelTests {
 
     private static EntityCrafter Crafter(string name) => Database.allCrafters.Single(c => c.name == name);
 
-    private static IObjectWithQuality<Goods> Goods(string name) => Database.goods.all.Single(g => g.name == name).With(Quality.Normal);
-
-    /// <summary>
-    /// Sets the cost of a craft of the <paramref name="recipe"/> in the solver. The recipes in ProductionTableFuelTests.lua cost nothing, because
-    /// the cost analysis skips them: their ingredient has no source.
-    /// </summary>
-    private static void SetRecipeCost(string recipe, float cost)
-        => CostAnalysis.Instance.recipeCost[Database.recipes.all.OfType<Recipe>().Single(r => r.name == recipe)] = cost;
-
-    private static ProductionLink CreateLink(ProductionTable table, string goodsName, float amount) {
-        IObjectWithQuality<Goods> goods = Goods(goodsName);
-        Assert.True(table.CreateLink(goods));
-        ProductionLink link = table.links.Single(l => l.goods == goods);
-        link.amount = amount;
-
-        return link;
-    }
+    private static IObjectWithQuality<Goods> Goods(string name) => GetGoods(name);
 
     private static void AssertProducts(RecipeRow row, params (string name, float amount)[] expected) {
         RecipeRowProduct[] products = [.. row.Products];

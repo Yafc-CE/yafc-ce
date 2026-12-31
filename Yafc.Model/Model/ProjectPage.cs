@@ -17,15 +17,25 @@ public class ProjectPage : ModelObject<Project> {
     public bool deleted { get; private set; }
     [SkipSerialization]
     public bool canDelete => contentType != typeof(Summary);
+    /// <summary>
+    /// The <see cref="PageGroup.guid"/> of the group of this page, or <see langword="null"/>. Use <see cref="Project.SetPageGroup"/> to change it for
+    /// a page of the project.
+    /// </summary>
+    public Guid? groupGuid { get; set; }
+    /// <summary>
+    /// Gets the group of this page, or <see langword="null"/> if it is not in a group.
+    /// </summary>
+    [SkipSerialization]
+    public PageGroup? group => groupGuid is Guid guid ? owner.pageGroups.Find(g => g.guid == guid) : null;
 
-    private uint lastSolvedVersion;
-    private uint currentSolvingVersion;
-    private uint actualVersion;
+    /// <summary>The solve state of this page, or of its group, which solves all its pages together.</summary>
+    internal SolveState solveState => group?.solveState ?? field;
     public event Action<bool>? contentChanged;
 
     public ProjectPage(Project project, Type contentType, Guid guid = default) : base(project) {
         this.guid = guid == default ? Guid.NewGuid() : guid;
-        actualVersion = project.projectVersion;
+        // If the page joins a group during its own solve, the group solves it from then on.
+        solveState = new SolveState(project, () => active && group == null, SolveContent, ReportSolved);
         this.contentType = contentType;
         content = Activator.CreateInstance(contentType, this) as ProjectPageContents
             ?? throw new ArgumentException($"{nameof(contentType)} must derive from {nameof(ProjectPageContents)}", nameof(contentType));
@@ -42,25 +52,16 @@ public class ProjectPage : ModelObject<Project> {
 
     public void SetActive() {
         active = true;
-        _ = CheckSolve();
+        _ = solveState.CheckSolve();
     }
 
     public void SetInactive() => active = false;
 
-    public void SetToRecalculate() {
-        lastSolvedVersion = 0;
-        if (currentSolvingVersion > 0) {
-            currentSolvingVersion = 1;
-        }
-        else {
-            _ = CheckSolve();
-        }
-    }
+    public void SetToRecalculate() => solveState.SetToRecalculate();
 
     public void ContentChanged(bool visualOnly) {
         if (!visualOnly) {
-            actualVersion = hierarchyVersion;
-            _ = CheckSolve();
+            solveState.ModelChanged(hierarchyVersion);
         }
         contentChanged?.Invoke(visualOnly);
     }
@@ -72,42 +73,27 @@ public class ProjectPage : ModelObject<Project> {
         return Task.CompletedTask;
     }
 
-    private Task CheckSolve() {
-        if (active && IsSolutionStale()) {
-            return RunSolveJob();
-        }
-        return Task.CompletedTask;
-    }
-
-    public bool IsSolutionStale() => content != null && actualVersion > lastSolvedVersion && currentSolvingVersion == 0;
+    public bool IsSolutionStale() => solveState.IsStale();
 
     protected internal override void ThisChanged(bool visualOnly) {
         // Don't propagate page changes to project
     }
 
     public async Task<string?> ExternalSolve() {
-        if (!IsSolutionStale()) {
-            return modelError;
-        }
+        await solveState.ExternalSolve();
 
-        currentSolvingVersion = actualVersion;
-        try {
-            string? error = await content.Solve(this);
-            await owner.modelThreadSwitcher.SwitchToForeground();
-            return error;
-        }
-        finally {
-            await owner.modelThreadSwitcher.SwitchToForeground();
-            lastSolvedVersion = currentSolvingVersion;
-            currentSolvingVersion = 0;
-        }
+        return modelError;
     }
 
-    public async Task RunSolveJob() {
-        modelError = await ExternalSolve();
-        contentChanged?.Invoke(false);
-        await CheckSolve();
+    public Task RunSolveJob() => solveState.RunSolveJob();
+
+    private async Task SolveContent() {
+        string? error = await content.Solve(this);
+        await owner.modelThreadSwitcher.SwitchToForeground();
+        modelError = error;
     }
+
+    internal void ReportSolved() => contentChanged?.Invoke(false);
 }
 
 public abstract class ProjectPageContents(ModelObject page) : ModelObject<ModelObject>(page) {
