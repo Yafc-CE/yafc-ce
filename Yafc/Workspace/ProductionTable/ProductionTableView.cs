@@ -1559,6 +1559,18 @@ goodsHaveNoProduction:;
     private void BuildGoodsIcon(ImGui gui, IObjectWithQuality<Goods>? goods, IProductionLink? link, float amount, ProductDropdownType dropdownType,
         RecipeRow? recipe, ProductionTable context, ObjectTooltipOptions tooltipOptions, Goods[]? variants = null) {
 
+        IProductionLink? currentLink = link;
+
+        if (dropdownType == ProductDropdownType.Fuel && goods is not null) {
+            // The link of a fuel comes from the last solution, but a click needs the current one.
+            _ = context.FindLink(goods, out currentLink);
+
+            if (recipe is { hierarchyEnabled: false }) {
+                // A disabled recipe still shows its fuels, but the solution does not include it.
+                link = currentLink;
+            }
+        }
+
         SchemeColor iconColor;
         bool drawTransparent = false;
 
@@ -1625,12 +1637,12 @@ goodsHaveNoProduction:;
 
         switch (evt) {
             case GoodsWithAmountEvent.LeftButtonClick when goods is not null:
-                OpenProductDropdown(gui, gui.lastRect, goods, amount, link, dropdownType, recipe, context, variants);
+                OpenProductDropdown(gui, gui.lastRect, goods, amount, currentLink, dropdownType, recipe, context, variants);
                 break;
-            case GoodsWithAmountEvent.RightButtonClick when goods is not null and { target.isLinkable: true } && (link is not ProductionLink || link.owner != context):
+            case GoodsWithAmountEvent.RightButtonClick when goods is not null and { target.isLinkable: true } && (currentLink is not ProductionLink || currentLink.owner != context):
                 RebuildIf(context.CreateLink(goods));
                 break;
-            case GoodsWithAmountEvent.RightButtonClick when link is ProductionLink { amount: 0 } pLink && link.owner == context:
+            case GoodsWithAmountEvent.RightButtonClick when currentLink is ProductionLink { amount: 0 } pLink && currentLink.owner == context:
                 RebuildIf(pLink.Destroy());
                 break;
             case GoodsWithAmountEvent.TextEditing when displayAmount.Value >= 0:

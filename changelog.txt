@@ -19,6 +19,11 @@
 //         Changes to the code that do not affect the behavior of the program.
 
 ----------------------------------------------------------------------------------------------------------------------
+Version:
+Date:
+    Bugfixes:
+        - Fix fuels of disabled recipes that could look and act as not linked, for example after opening the project or in a recipe with several fuels.
+----------------------------------------------------------------------------------------------------------------------
 Version: 2.22.0
 Date: 30 December 2026
     Features:
