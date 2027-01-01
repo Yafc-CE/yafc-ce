@@ -70,15 +70,19 @@ public partial class ProductionTableView {
     }
 
     /// <summary>
-    /// Builds the "+N" button of the <paramref name="otherFuels"/>, the fuels that the <paramref name="recipe"/> does not burn now. Its tooltip
-    /// lists them, and a click opens the fuel menu of the <paramref name="firstBurnedFuel"/>.
+    /// Builds the button that shows the <paramref name="otherFuels"/>, the fuels that the <paramref name="recipe"/> does not burn now, in the row
+    /// ("+N", with a tooltip that lists them), or hides them again ("-N").
     /// </summary>
-    private void BuildOtherFuelsButton(ImGui gui, RecipeRow recipe, RecipeRowIngredient firstBurnedFuel, RecipeRowIngredient[] otherFuels, float height) {
+    /// <param name="shown">Whether the row shows the <paramref name="otherFuels"/> now.</param>
+    private void BuildOtherFuelsButton(ImGui gui, RecipeRow recipe, RecipeRowIngredient[] otherFuels, bool shown, float height) {
         Rect rect = gui.AllocateRect(ElementWidth, height);
-        gui.DrawText(rect, "+" + otherFuels.Length, RectAlignment.Middle);
+        gui.DrawText(rect, (shown ? "-" : "+") + otherFuels.Length, RectAlignment.Middle);
         ButtonEvent evt = gui.BuildButton(rect, SchemeColor.None, SchemeColor.Grey);
 
-        if (evt == ButtonEvent.MouseOver) {
+        if (evt == ButtonEvent.MouseOver && shown) {
+            gui.ShowTooltip(rect, LSs.ProductionTableHideOtherFuels);
+        }
+        else if (evt == ButtonEvent.MouseOver) {
             gui.ShowTooltip(rect, g => {
                 g.BuildText(LSs.ProductionTableOtherFuels, TextBlockDisplayStyle.WrappedText);
 
@@ -87,9 +91,11 @@ public partial class ProductionTableView {
                 }
             });
         }
-        else if (evt == ButtonEvent.Click && firstBurnedFuel.Goods is IObjectWithQuality<Goods> fuel) {
-            OpenProductDropdown(gui, rect, fuel, firstBurnedFuel.Amount, firstBurnedFuel.Link, ProductDropdownType.Fuel, recipe, recipe.linkRoot,
-                firstBurnedFuel.Variants);
+        else if (evt == ButtonEvent.Click) {
+            _ = shown ? _rowsShowingAllFuels.Remove(recipe) : _rowsShowingAllFuels.Add(recipe);
+            // The button moves, but its tooltip would stay until the mouse leaves the old place.
+            gui.window?.HideTooltip();
+            Rebuild();
         }
     }
 

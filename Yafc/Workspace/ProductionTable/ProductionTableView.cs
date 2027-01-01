@@ -15,6 +15,8 @@ namespace Yafc;
 public partial class ProductionTableView : ProjectPageView<ProductionTable> {
     private readonly FlatHierarchy<RecipeRow, ProductionTable> flatHierarchyBuilder;
     private readonly RecipeRowFocusManager _focusManager = new();
+    // The rows that show all their fuels, not only the burned ones.
+    private readonly HashSet<RecipeRow> _rowsShowingAllFuels = [];
 
     // The size of the elements in the grids of goods.
     private const float ElementWidth = 3f;
@@ -29,6 +31,8 @@ public partial class ProductionTableView : ProjectPageView<ProductionTable> {
 
     public override void SetModel(ProjectPage? page) {
         _focusManager.Clear();
+        // Keep the rows of the other pages, but not those of a closed project.
+        _ = _rowsShowingAllFuels.RemoveWhere(r => r.GetRoot() != Project.current);
         base.SetModel(page);
     }
 
@@ -487,20 +491,23 @@ goodsHaveNoProduction:;
 
             if (recipe.fuel != Database.voidEnergy || recipe.entity == null || recipe.entity.target.energy.type != EntityEnergyType.Void) {
                 IReadOnlyList<RecipeRowIngredient> burnedFuels = recipe.BurnedFuelsInformation;
+                bool showAllFuels = view._rowsShowingAllFuels.Contains(recipe);
 
-                foreach ((IObjectWithQuality<Goods>? fuel, float fuelAmount, ProductionLink? fuelLink, _) in burnedFuels) {
+                // All fuels keep the order of the row, so that an icon does not move when the row starts or stops burning its fuel.
+                IEnumerable<RecipeRowIngredient> shownFuels = showAllFuels ? recipe.FuelsInformation : burnedFuels;
+
+                foreach ((IObjectWithQuality<Goods>? fuel, float fuelAmount, ProductionLink? fuelLink, _) in shownFuels) {
                     grid.Next();
                     view.BuildGoodsIcon(gui, fuel, fuelLink, fuelAmount, ProductDropdownType.Fuel, recipe, recipe.linkRoot, HintLocations.OnProducingRecipes);
                 }
 
-                // The other fuels are in the fuel menu.
                 RecipeRowIngredient[] otherFuels = [.. recipe.FuelsInformation.Where(f => !burnedFuels.Any(b => b.Goods == f.Goods))];
 
                 if (otherFuels.Length > 0) {
                     // As high as the last fuel with its amount.
                     float height = gui.lastRect.Height;
                     grid.Next();
-                    view.BuildOtherFuelsButton(gui, recipe, burnedFuels[0], otherFuels, height);
+                    view.BuildOtherFuelsButton(gui, recipe, otherFuels, showAllFuels, height);
                 }
             }
             else if (recipe.recipe == Database.electricityGeneration && recipe.entity.target.factorioType is "solar-panel" or "lightning-attractor") {
@@ -1559,6 +1566,18 @@ goodsHaveNoProduction:;
     private void BuildGoodsIcon(ImGui gui, IObjectWithQuality<Goods>? goods, IProductionLink? link, float amount, ProductDropdownType dropdownType,
         RecipeRow? recipe, ProductionTable context, ObjectTooltipOptions tooltipOptions, Goods[]? variants = null) {
 
+        IProductionLink? currentLink = link;
+
+        if (dropdownType == ProductDropdownType.Fuel && goods is not null) {
+            // The link of a fuel comes from the last solution, but a click needs the current one.
+            _ = context.FindLink(goods, out currentLink);
+
+            if (recipe is { hierarchyEnabled: false }) {
+                // A disabled recipe still shows its fuels, but the solution does not include it.
+                link = currentLink;
+            }
+        }
+
         SchemeColor iconColor;
         bool drawTransparent = false;
 
@@ -1625,12 +1644,12 @@ goodsHaveNoProduction:;
 
         switch (evt) {
             case GoodsWithAmountEvent.LeftButtonClick when goods is not null:
-                OpenProductDropdown(gui, gui.lastRect, goods, amount, link, dropdownType, recipe, context, variants);
+                OpenProductDropdown(gui, gui.lastRect, goods, amount, currentLink, dropdownType, recipe, context, variants);
                 break;
-            case GoodsWithAmountEvent.RightButtonClick when goods is not null and { target.isLinkable: true } && (link is not ProductionLink || link.owner != context):
+            case GoodsWithAmountEvent.RightButtonClick when goods is not null and { target.isLinkable: true } && (currentLink is not ProductionLink || currentLink.owner != context):
                 RebuildIf(context.CreateLink(goods));
                 break;
-            case GoodsWithAmountEvent.RightButtonClick when link is ProductionLink { amount: 0 } pLink && link.owner == context:
+            case GoodsWithAmountEvent.RightButtonClick when currentLink is ProductionLink { amount: 0 } pLink && currentLink.owner == context:
                 RebuildIf(pLink.Destroy());
                 break;
             case GoodsWithAmountEvent.TextEditing when displayAmount.Value >= 0:
