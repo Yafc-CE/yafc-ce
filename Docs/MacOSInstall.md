@@ -1,22 +1,8 @@
-### Arch 
-There is an AUR package for yafc-ce: [`factorio-yafc-ce-git`](https://aur.archlinux.org/packages/factorio-yafc-ce-git) 
-Once the package is installed, it can be run with `factorio-yafc`. Note that dotnet runtime v10 is required.
+# Installing Yafc on macOS
 
-### Debian-based
-- Download the latest Yafc-ce release.
-- [Install dotnet core (runtime version: v10)](https://learn.microsoft.com/en-us/dotnet/core/install/linux-debian)
-- Install SDL2:
-  - `sudo apt-get install libsdl2-2.0-0`
-  - `sudo apt-get install libsdl2-image-2.0-0`
-  - `sudo apt-get install libsdl2-ttf-2.0-0`
-  - For reference, have following libraries: SDL2-2.0.so.0, SDL2_ttf-2.0.so.0, SDL2_image-2.0.so.0
-- Make sure you have OpenGL available.
-- Use the `Yafc` executable to run (you might need to give it executable permissions: `chmod +x Yafc`).
-
-### OSX
 The release files contain all the libraries that Yafc needs (Lua and SDL2), so you only have to install .NET 10. The Yafc files are not signed by Apple, so macOS blocks them until you remove the quarantine flag.
 
-1. Download the latest Yafc-CE release: `OSX-arm64` for Apple Silicon Macs, or `OSX-intel` for Intel Macs. Extract it.
+1. Download the latest [Yafc-CE release](https://github.com/Yafc-CE/yafc-ce/releases). The macOS files have the old name OSX: `OSX-arm64` is for Apple Silicon Macs, and `OSX-intel` is for Intel Macs. Extract the file.
 2. Install the [.NET 10 Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0): download the macOS installer, `Arm64` for Apple Silicon Macs or `x64` for Intel Macs. A newer version, like .NET 11, does not replace it.
 3. Open a terminal and go to the extracted folder, for example `cd ~/Downloads/OSX-arm64`.
 4. Remove the quarantine flag from the Yafc files:
@@ -31,6 +17,8 @@ export DOTNET_ROOT="$(brew --prefix dotnet@10)/libexec"
 ```
 This only applies to the current terminal window. Add the line to `~/.zshrc` to make it permanent.
 
+## Selecting the Factorio folders
+
 In the welcome screen, select these folders:
 - Factorio data folder:
   - Standalone version: `/Applications/factorio.app/Contents/data`
@@ -39,7 +27,8 @@ In the welcome screen, select these folders:
 
 If you type or paste a path, replace `~` with your home folder, like `/Users/<your user name>`.
 
-#### Building from source
+## Building from source
+
 See [How to build Yafc from sources](HowToBuild.md). The repository already contains the Lua and SDL2 libraries, so you don't have to build those. If you prefer not to use the included files, you can build both from their original source code before you build Yafc.
 
 For SDL2, run `sdl/build-macos.sh`. It downloads the official SDL2 sources and replaces the libraries in the repository. See the [SDL readme](../sdl/README.md) for what you need to install first.
@@ -59,9 +48,3 @@ liblua.dylib: $(CORE_O) $(LIB_O)
 cp src/liblua.a <yafc repo>/Yafc/lib/osx-arm64/liblua52.a
 cp src/liblua.dylib <yafc repo>/Yafc/lib/osx-arm64/liblua52.dylib
 ```
-
-### Flathub
-Note that [the version available on Flathub](https://flathub.org/apps/details/com.github.petebuffon.yafc) is not the Community Edition. Its repo can be found at https://github.com/petebuffon/yafc.
-
-### Other
-In general, ensure you have SDL2, OpenGL and dotnet runtime v10. Use the `Yafc` executable to run.

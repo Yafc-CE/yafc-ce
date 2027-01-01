@@ -2,7 +2,7 @@
 
 Yafc bundles SDL2, SDL2_image and SDL2_ttf for Windows and macOS so users don't have to install them by hand. These scripts (re)build those libraries from pinned upstream source, the same way [`lua/`](../lua) builds `liblua52`.
 
-Linux is intentionally not covered: Linux users install SDL from their distro's packages (see [`Docs/LinuxOsxInstall.md`](../Docs/LinuxOsxInstall.md)).
+Linux is intentionally not covered: Linux users install SDL from their distro's packages (see [`Docs/LinuxInstall.md`](../Docs/LinuxInstall.md)).
 
 ## Why build from source?
 
