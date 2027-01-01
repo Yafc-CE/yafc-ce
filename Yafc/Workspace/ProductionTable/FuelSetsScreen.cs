@@ -64,7 +64,7 @@ public class FuelSetsScreen : PseudoScreen {
         }
 
         // A copy, because the button of a set can remove it, and a drag can move it.
-        foreach ((int index, FuelSet set) in preferences.fuelSets.ToArray().Index()) {
+        foreach (FuelSet set in preferences.fuelSets.ToArray()) {
             using (gui.EnterRow()) {
                 gui.allocator = RectAllocator.RightRow;
 
@@ -85,12 +85,39 @@ public class FuelSetsScreen : PseudoScreen {
                 }
             }
 
-            void reorder(Rect rect) {
-                if (gui.DoListReordering(rect, rect, index, out int fromIndex)) {
-                    preferences.RecordUndo().fuelSets.MoveListElementIndex(fromIndex, index);
+            void reorder(Goods? fuel, Rect rect) {
+                DraggedItem item = new(set, fuel);
+
+                // DoListReordering would take the drag even if the dragged item cannot move here.
+                if (gui.GetDraggingObject<DraggedItem>() is DraggedItem dragged && !dragged.CanMoveTo(item)) {
+                    return;
+                }
+
+                if (!gui.DoListReordering(rect, rect, item, out DraggedItem from, updateDraggingObject: false)) {
+                    return;
+                }
+
+                if (fuel is null || from.Fuel is null) {
+                    preferences.RecordUndo().fuelSets.MoveListElement(from.Set, set);
+                }
+                else {
+                    List<Goods> fuels = [.. set.fuels];
+                    fuels.MoveListElement(from.Fuel, fuel);
+                    preferences.SetFuelSetFuels(set, fuels);
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// What a drag moves: the <paramref name="Fuel"/> in the <paramref name="Set"/>, or the whole set if the fuel is <see langword="null"/>.
+    /// </summary>
+    private sealed record DraggedItem(FuelSet Set, Goods? Fuel) {
+        /// <summary>
+        /// Returns whether this item can take the place of the <paramref name="target"/>: a set moves among the sets, and a fuel among the fuels
+        /// of its set.
+        /// </summary>
+        public bool CanMoveTo(DraggedItem target) => Fuel is null ? target.Fuel is null : target.Fuel is not null && target.Set == Set;
     }
 
     /// <summary>
@@ -125,10 +152,13 @@ public class FuelSetsScreen : PseudoScreen {
     /// <see langword="null"/>, the button has no room for a checkmark. Its tooltip shows the recipes that burn the set.
     /// </summary>
     /// <param name="acceptedFuels">If not <see langword="null"/>, the fuels that are not in it are faded.</param>
-    /// <param name="handleDrag">If not <see langword="null"/>, called with the place of the button before the button handles the mouse, because
-    /// the button consumes the mouse move that starts a drag.</param>
+    /// <param name="handleDrag">If not <see langword="null"/>, called with each fuel and the place of its icon, and then with
+    /// <see langword="null"/> and the place of the button, before the button handles the mouse, because the button consumes the mouse move that
+    /// starts a drag.</param>
     internal static ButtonEvent BuildSetButton(ImGui gui, FuelSet set, int rowCount, Goods[]? acceptedFuels, SchemeColor background,
-        bool? isChecked, Action<Rect>? handleDrag = null) {
+        bool? isChecked, Action<Goods?, Rect>? handleDrag = null) {
+
+        bool iconClicked = false;
 
         using (gui.EnterRow()) {
             gui.BuildText(LSs.ProductionTableFuelSetNumberAndRows.L(set.number, rowCount));
@@ -144,7 +174,8 @@ public class FuelSetsScreen : PseudoScreen {
             using (gui.EnterGroup(default, RectAllocator.Stretch)) {
                 using ImGuiUtils.InlineGridBuilder grid = gui.EnterInlineGrid(IconDisplayStyle.Default.Size, 0.5f);
 
-                foreach (Goods fuel in set.fuels) {
+                // A copy, because a drag can move a fuel.
+                foreach (Goods fuel in set.fuels.ToArray()) {
                     grid.Next();
 
                     if (acceptedFuels is null || acceptedFuels.Contains(fuel)) {
@@ -152,6 +183,13 @@ public class FuelSetsScreen : PseudoScreen {
                     }
                     else {
                         gui.BuildIcon(fuel.GetIcon(), IconDisplayStyle.Default.Size, SchemeColor.SourceFaint);
+                    }
+
+                    if (handleDrag is not null) {
+                        Rect iconRect = gui.lastRect;
+                        handleDrag(fuel, iconRect);
+                        // The icon takes the mouse from the button to start a drag, so a click on it has to count as a click on the button.
+                        iconClicked |= gui.OnClick(iconRect);
                     }
                 }
             }
@@ -162,14 +200,14 @@ public class FuelSetsScreen : PseudoScreen {
         }
 
         Rect rect = gui.lastRect;
-        handleDrag?.Invoke(rect);
+        handleDrag?.Invoke(null, rect);
         ButtonEvent evt = gui.BuildButton(rect, background, ImmediateWidgets.MouseOverColor(background));
 
         if (evt == ButtonEvent.MouseOver && rowCount > 0) {
             gui.ShowTooltip(rect, g => BuildSetRecipes(g, set));
         }
 
-        return evt;
+        return iconClicked ? ButtonEvent.Click : evt;
     }
 
     /// <summary>
