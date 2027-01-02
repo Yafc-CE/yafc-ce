@@ -15,8 +15,5 @@ Once the package is installed, it can be run with `factorio-yafc`. Note that dot
 - Make sure you have OpenGL available.
 - Use the `Yafc` executable to run (you might need to give it executable permissions: `chmod +x Yafc`).
 
-## Flathub
-Note that [the version available on Flathub](https://flathub.org/apps/details/com.github.petebuffon.yafc) is not the Community Edition. Its repo can be found at https://github.com/petebuffon/yafc.
-
 ## Other
 In general, ensure you have SDL2, OpenGL and dotnet runtime v10. Use the `Yafc` executable to run.
