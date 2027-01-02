@@ -28,7 +28,7 @@ YAFC also has its own Never Enough Items, which is FNEI on steroids. In addition
 
 ## Getting started
 
-YAFC is a desktop app. The Windows build is the most tested, but OSX and Linux are supported too. See [Linux and OSX installation instructions](/Docs/LinuxOsxInstall.md).
+YAFC is a desktop app. The Windows build is the most tested, but macOS and Linux are supported too. See the installation instructions for [macOS](/Docs/MacOSInstall.md) and [Linux](/Docs/LinuxInstall.md).
 
 1. Make sure that you have [VC Redist](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170) installed. It's needed for Google OrTools.
 1. Navigate to the [Yafc Releases](https://github.com/Yafc-CE/yafc-ce/releases),
